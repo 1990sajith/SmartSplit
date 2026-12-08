@@ -309,4 +309,26 @@ ownerLoad.onclick=async()=>{const uid=user?.uid;if(!isAppOwner(user))return;owne
 
 const registrationPreviewButton=document.createElement('button');registrationPreviewButton.type='button';registrationPreviewButton.textContent='View registration page';registrationPreviewButton.style.cssText='width:auto;padding:7px 12px;font-size:12px;min-height:32px;margin:4px';ownerLoad.before(registrationPreviewButton);
 const registrationPreview=document.createElement('dialog');registrationPreview.style.cssText='width:min(92vw,420px);max-height:85vh;overflow:auto;border:1px solid #aaa;border-radius:16px;padding:16px;background:var(--card,#fff);color:var(--text,#17372e)';document.body.append(registrationPreview);
-registrationPreviewButton.onclick=()=>{if(!isAppOwner(user))return;const copy=$('auth').cloneNode(true);copy.removeAttribute('id');copy.hidden=false;copy.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));copy.querySelectorAll('input').forEach(n=>{n.value='';n.disabled=true;n.removeAttribute('name');});copy.querySelectorAll('button').forEach(n=>{n.disabled=true;n.type='button';});copy.querySelectorAll('iframe').forEach(n=>n.remove());const statusNode=copy.querySelector('[role="status"]');if(statusNode)statusNode.textContent='Owner preview only — no account will be created.';const close=document.createElement('button');close.type='button';close.textContent='Close preview';close.onclick=()=>registrationPreview.close();registrationPreview.replaceChildren(close,copy);registrationPreview.showModal();};
+
+function buildAuthView(root,preview=false){
+ const find=id=>root.querySelector('[id="'+id+'"]');
+ const name=find('name'),email=find('email'),password=find('password'),register=find('register'),login=find('login'),phone=find('phone'),captcha=find('captcha'),send=find('sendOtp'),otp=find('otp'),verify=find('verifyOtp'),reset=find('reset'),notice=find('authStatus');
+ root.classList.add('ssAuthModern');let mode='login',method='email';
+ const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;};
+ const hero=el('div','ssAuthHero'),logo=el('img');logo.src='brand-icon.svg';logo.alt='';hero.append(logo,el('h2','','Welcome to SmartSplit'),el('p','','Share expenses. Settle simply.'));
+ const tabs=el('div','ssAuthTabs'),methods=el('div','ssAuthTabs ssAuthMethods');
+ const button=(label,fn)=>{const b=el('button','',label);b.type='button';b.onclick=fn;return b;};
+ const sign=button('Sign in',()=>{mode='login';draw();}),join=button('Create account',()=>{mode='register';draw();}),em=button('Email',()=>{method='email';draw();}),ph=button('Mobile number',()=>{method='phone';draw();});tabs.append(sign,join);methods.append(em,ph);
+ const field=(label,input)=>{const wrap=el('label','ssAuthField');wrap.append(el('span','',label),input);return wrap;};
+ const nf=field('Full name',name),ef=field('Email address',email),pf=field('Password',password),tf=field('Mobile number with country code',phone),of=field('Verification code',otp);
+ const reveal=button('Show',()=>{password.type=password.type==='password'?'text':'password';reveal.textContent=password.type==='password'?'Show':'Hide';});reveal.className='ssAuthReveal';pf.append(reveal);
+ name.placeholder='Your full name';name.autocomplete='name';email.placeholder='you@example.com';password.placeholder='Enter password';phone.placeholder='+974 1234 5678';phone.autocomplete='tel';otp.placeholder='Enter SMS code';reset.className='ssAuthLink';reset.textContent='Forgot password?';
+ const emailBox=el('div','ssAuthFields'),phoneBox=el('div','ssAuthFields');emailBox.append(ef,pf,register,login,reset);phoneBox.append(tf,captcha,send,of,verify);
+ const foot=el('p','ssAuthFoot','Your account is protected by secure authentication.');
+ root.replaceChildren(hero,tabs,methods,nf,emailBox,phoneBox,notice,foot);
+ function draw(){nf.hidden=mode!=='register';emailBox.hidden=method!=='email';phoneBox.hidden=method!=='phone';register.hidden=mode!=='register';login.hidden=mode!=='login';reset.hidden=mode!=='login';password.autocomplete=mode==='register'?'new-password':'current-password';sign.setAttribute('aria-pressed',String(mode==='login'));join.setAttribute('aria-pressed',String(mode==='register'));em.setAttribute('aria-pressed',String(method==='email'));ph.setAttribute('aria-pressed',String(method==='phone'));if(preview)notice.textContent='Preview only — registration is disabled.';}
+ if(preview){[name,email,password,phone,otp,register,login,reset,send,verify,reveal].forEach(n=>{n.disabled=true;if(n.tagName==='INPUT')n.value='';});root.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));captcha.replaceChildren();}
+ draw();
+}
+const authPreviewSource=$('auth').cloneNode(true);buildAuthView($('auth'));
+registrationPreviewButton.onclick=()=>{if(!isAppOwner(user))return;const copy=authPreviewSource.cloneNode(true);copy.removeAttribute('id');copy.hidden=false;buildAuthView(copy,true);const close=document.createElement('button');close.type='button';close.textContent='Close preview';close.style.cssText='width:auto;padding:6px 12px;font-size:12px;min-height:32px';close.onclick=()=>registrationPreview.close();registrationPreview.replaceChildren(close,copy);registrationPreview.showModal();};
