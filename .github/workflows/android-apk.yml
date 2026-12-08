@@ -22,8 +22,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Check preinstalled Android SDK
-        run: sdkmanager --list_installed
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Verify Android SDK
+        run: sdkmanager --version
       - name: Install dependencies
         run: npm install
       - name: Prepare Android project
