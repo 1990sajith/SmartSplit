@@ -3,6 +3,19 @@ service cloud.firestore { match /databases/{database}/documents {
 function verified(){return request.auth != null && (request.auth.token.get('email_verified',false) == true || request.auth.token.get('phone_number','') != '');}
 function matchesContact(c){return (request.auth.token.get('email_verified',false)==true && c==request.auth.token.get('email','').lower()) || (request.auth.token.get('phone_number','')!='' && c==request.auth.token.phone_number);}
 function me(){return request.auth.uid;}
+match /publicHandles/{handle} {
+allow get: if verified();
+allow list: if false;
+allow create: if verified() && handle.matches('[a-z0-9_]{3,30}') && request.resource.data.keys().hasOnly(['uid','name']) && request.resource.data.uid==me() && request.resource.data.name is string && request.resource.data.name.size()<=100;
+allow update: if verified() && resource.data.uid==me() && request.resource.data.uid==me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']) && request.resource.data.name is string && request.resource.data.name.size()<=100;
+allow delete: if verified() && resource.data.uid==me();
+}
+match /friendRequests/{id} {
+allow read: if verified() && (resource.data.from==me() || resource.data.to==me());
+allow create: if verified() && request.resource.data.keys().hasOnly(['from','to','fromName','toName','handle','state']) && request.resource.data.from==me() && request.resource.data.to is string && request.resource.data.to!=me() && id==me()+'_'+request.resource.data.to && request.resource.data.state=='pending' && request.resource.data.fromName is string && request.resource.data.fromName.size()<=100 && request.resource.data.handle is string && get(/databases/$(database)/documents/publicHandles/$(request.resource.data.handle)).data.uid==request.resource.data.to && get(/databases/$(database)/documents/publicHandles/$(request.resource.data.handle)).data.name==request.resource.data.toName;
+allow update: if verified() && resource.data.to==me() && resource.data.state=='pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) && request.resource.data.state in ['accepted','declined'];
+allow delete: if false;
+}
 function group(g){return get(/databases/$(database)/documents/groups/$(g));}
 function member(g){return verified() && me() in group(g).data.memberIds;}
 function active(g){return group(g).data.get('archived',false)==false;}
