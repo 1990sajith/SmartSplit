@@ -209,3 +209,9 @@ $('expense').textContent='Save expense';function syncExpenseFab(){document.body.
 /* Release metadata is embedded in the installed shell, not the current clock. */
 const releaseStamp=$('releaseStamp');if(releaseStamp){const date=new Date(releaseStamp.dateTime);if(Number.isFinite(date.getTime()))releaseStamp.textContent='Updated '+new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'}).format(date);}
 const compactHeader=document.querySelector('header');compactHeader.classList.add('ssHeaderCompact');const headerActions=document.createElement('div');headerActions.className='ssHeaderActions';compactHeader.querySelector('.top').append(headerActions);headerActions.append($('profile'),bell);bell.style.cssText='';compactHeader.style.paddingRight='';compactHeader.style.position='';
+
+friendsPage.classList.add('ssFriendsCompact');
+const addFriendCompact=$('ssAddFriend');addFriendCompact.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M19 8v8m-4-4h8"/></svg>';addFriendCompact.setAttribute('aria-label','Add friends');addFriendCompact.title='Add friends';$('ssMoreFriends').hidden=true;
+$('ssFriendSearch').setAttribute('aria-label','Search friends');$('ssFriendSearch').type='search';
+const developerFooter=document.querySelector('footer');if(developerFooter){developerFooter.classList.add('ssDeveloperCredit');accountPage.append(developerFooter);}
+fab.classList.add('ssFabCompact');fab.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';fab.setAttribute('aria-label','Add expense');fab.title='Add expense';
