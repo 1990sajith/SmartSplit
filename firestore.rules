@@ -16,6 +16,12 @@ allow create: if verified() && request.resource.data.keys().hasOnly(['from','to'
 allow update: if verified() && resource.data.to==me() && resource.data.state=='pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) && request.resource.data.state in ['accepted','declined'];
 allow delete: if false;
 }
+match /friendRequests/{id}/transactions/{t} {
+function connected(){let f=get(/databases/$(database)/documents/friendRequests/$(id)).data;return verified() && f.state=='accepted' && (f.from==me() || f.to==me());}
+allow read: if connected();
+allow create: if connected() && request.resource.data.keys().hasOnly(['kind','description','amount','share','payer','currency','createdAt']) && request.resource.data.payer==me() && request.resource.data.kind in ['expense','payment'] && request.resource.data.description is string && request.resource.data.description.size()>0 && request.resource.data.description.size()<=200 && request.resource.data.amount is int && request.resource.data.amount>0 && request.resource.data.amount<=100000000 && request.resource.data.share is int && request.resource.data.share>=0 && request.resource.data.share<=request.resource.data.amount && (request.resource.data.kind=='expense' || request.resource.data.share==0) && request.resource.data.currency in ['SAR','QAR','LKR','USD','EUR','INR','AED'] && request.resource.data.createdAt==request.time;
+allow update, delete: if false;
+}
 function group(g){return get(/databases/$(database)/documents/groups/$(g));}
 function member(g){return verified() && me() in group(g).data.memberIds;}
 function active(g){return group(g).data.get('archived',false)==false;}
