@@ -184,3 +184,16 @@ $('pfCurrency').addEventListener('change',renderPlanned);renderPlanned();
 activityPage.classList.add('ssActivityCompact');const actFilters=document.createElement('div');actFilters.className='ssActFilters';$('activityGroup').before(actFilters);actFilters.append($('activityGroup'),$('activityType'));activitySearch.placeholder='Search activity…';exportAudit.textContent='↓ Export CSV';activityDetails.open=false;
 
 exportAudit.classList.add('ssExportIcon');exportAudit.setAttribute('aria-label','Export group activity CSV');exportAudit.title='Export group activity CSV';exportAudit.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>';const actHead=document.createElement('div');actHead.className='ssActHead';const actTitle=activityPage.querySelector('h2');if(actTitle){actTitle.before(actHead);actHead.append(actTitle,exportAudit);}
+
+/* Compact group dashboard: keep original controls and access checks. */
+const denseGroup=$('groupPanel');denseGroup.classList.add('ssDenseGroup');
+function denseFold(label,nodes){const d=document.createElement('details');d.className='ssGroupFold';const h=document.createElement('summary');h.textContent=label;d.append(h);const valid=nodes.filter(Boolean);if(valid.length){valid[0].before(d);d.append(...valid);}return d;}
+function denseHeading(id){const n=$(id)?.previousElementSibling;return n?.tagName==='H3'?n:null;}
+const balanceHeading=denseHeading('balances'),settleHeading=denseHeading('settlements'),historyHeadingGroup=denseHeading('search');
+const denseBalances=denseFold('Balances & settlements',[ $('myShare').closest('.balanceRow'),$('myPaid').closest('.balanceRow'),balanceHeading,$('balances'),settleHeading,$('settlements'),paymentShortcut,$('recipient').closest('details')]);
+const denseHistory=denseFold('Expense history',[historyHeadingGroup,$('search'),$('count'),$('history')]);
+const reportSection=$('reportPeriod')?.closest('section');if(reportSection&&reportSection!==denseGroup){const h=reportSection.querySelector('h3');if(h)h.hidden=true;denseFold('Expense reports',[reportSection]);}
+const denseMembers=denseFold('Group members',[$('members')]);quick.hidden=true;quick.style.display='none';denseGroup.querySelector('.metrics').after(groupActions);groupSettings.open=false;expenseFold.open=false;chartPanel.open=false;chatPanel.open=false;
+for(const d of denseGroup.querySelectorAll(':scope > details'))d.open=false;
+const denseTargets=['description','settlements','groupChartRows','chatRows','inviteEmail'];Array.from(groupActions.children).forEach((b,i)=>{b.onclick=()=>{const el=$(denseTargets[i]);if(!el)return;const ancestors=[];for(let n=el.parentElement;n&&n!==denseGroup;n=n.parentElement)if(n.tagName==='DETAILS')ancestors.push(n);for(const d of denseGroup.querySelectorAll(':scope > details'))if(!ancestors.includes(d))d.open=false;ancestors.forEach(d=>d.open=true);el.scrollIntoView({block:'nearest',behavior:'smooth'});};});
+denseGroup.addEventListener('toggle',e=>{const d=e.target;if(d.tagName!=='DETAILS'||d.parentElement!==denseGroup||!d.open)return;for(const other of denseGroup.querySelectorAll(':scope > details'))if(other!==d)other.open=false;},true);
