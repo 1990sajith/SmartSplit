@@ -353,18 +353,68 @@ const shortIdCache=new Map();function smartUserId(uid){return shortIdCache.get(u
 async function ensureShortId(u){await loadDb();const {runTransaction}=await import('https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js');const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';for(let attempt=0;attempt<8;attempt++){const code='SS-'+Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n%32]).join('');const result=await runTransaction(db,async tx=>{const ref=doc(db,'shortUserIds',u.uid),existing=await tx.get(ref);if(existing.exists())return existing.data().code;const claim=doc(db,'shortIdClaims',code);if((await tx.get(claim)).exists())return null;tx.set(ref,{code});tx.set(claim,{uid:u.uid});return code;});if(result){shortIdCache.set(u.uid,result);return result;}}throw Error('Unable to reserve ID. Try again.');}
 const ownIdRow=document.createElement('div');ownIdRow.className='ssOwnId';ownIdRow.hidden=true;const ownIdLabel=document.createElement('small');ownIdLabel.textContent='SmartSplit User ID';const ownIdValue=document.createElement('code');const ownIdCopy=document.createElement('button');ownIdCopy.type='button';ownIdCopy.textContent='Copy ID';ownIdCopy.onclick=async()=>{if(!user)return;try{const code=await ensureShortId(user);await navigator.clipboard.writeText(code);ownIdCopy.textContent='Copied';}catch(e){ownIdCopy.textContent='Select ID to copy';}};ownIdRow.append(ownIdLabel,ownIdValue,ownIdCopy);accountPage.prepend(ownIdRow);onAuthStateChanged(auth,u=>{ownIdRow.hidden=!u;ownIdValue.textContent=u?'Pending verification':'';ownIdCopy.textContent='Copy ID';ownIdCopy.disabled=true;});
 
-const aiAdmin=document.createElement('details');aiAdmin.hidden=true;aiAdmin.className='ssAdminCentre';const aiHeading=document.createElement('summary');aiHeading.textContent='ChatGPT · AI development assistant';const aiNote=document.createElement('p');aiNote.textContent='Describe a software change. Open ChatGPT to review and implement it using your connected GitHub account. Do not include passwords or private user data.';const aiRequest=document.createElement('textarea');aiRequest.placeholder='Describe the modification you need…';aiRequest.maxLength=3000;aiRequest.rows=4;aiRequest.setAttribute('aria-label','Software modification request');const aiStatus=document.createElement('p');aiStatus.setAttribute('role','status');const aiOpen=document.createElement('button');aiOpen.textContent='Open ChatGPT with request';const aiCopy=document.createElement('button');aiCopy.textContent='Copy development request';function aiPrompt(){return 'SmartSplit administrator development request\nRepository: https://github.com/1990sajith/SmartSplit\nLive application: https://1990sajith.github.io/SmartSplit/\nRequested modification: '+aiRequest.value.trim()+'\nInspect the current source first. Preserve existing data and authentication. Test changes, explain any required security rules, and verify deployment. Do not expose credentials or private user records.';}function aiAllowed(){if(!isAppOwner(user))return false;if(!aiRequest.value.trim()){aiStatus.textContent='Enter your modification request first.';return false;}return true;}aiOpen.onclick=()=>{if(!aiAllowed())return;const a=document.createElement('a');a.href='https://chatgpt.com/?q='+encodeURIComponent(aiPrompt());a.target='_blank';a.rel='noopener noreferrer';a.click();aiStatus.textContent='Continue in ChatGPT. Review and submit the request if needed.';};aiCopy.onclick=async()=>{if(!aiAllowed())return;try{await navigator.clipboard.writeText(aiPrompt());aiStatus.textContent='Request copied. Paste it into ChatGPT.';}catch(e){aiStatus.textContent='Clipboard unavailable. Use Open ChatGPT instead.';}};aiAdmin.append(aiHeading,aiNote,aiRequest,aiOpen,aiCopy,aiStatus);ownerPanel.after(aiAdmin);onAuthStateChanged(auth,u=>{aiAdmin.hidden=!isAppOwner(u);aiRequest.value='';aiStatus.textContent='';aiAdmin.open=false;});
-
-aiAdmin.classList.add('ssAICompact');aiNote.textContent='Request a feature or fix. Attach screenshots if needed. Avoid private user data.';aiRequest.rows=3;aiOpen.textContent='Open ChatGPT';aiCopy.textContent='Copy request';
-const aiTools=document.createElement('div');aiTools.className='ssAITools';const aiImages=document.createElement('div');aiImages.className='ssAIImages';const aiFile=document.createElement('input');aiFile.type='file';aiFile.accept='image/*';aiFile.multiple=true;aiFile.hidden=true;let aiAttachments=[];
-function aiButton(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;return b;}
-function drawAIImages(){aiImages.replaceChildren();for(const item of aiAttachments){const box=document.createElement('div');const img=document.createElement('img');img.src=item.url;img.alt='Attached screenshot';const remove=aiButton('Remove',()=>{URL.revokeObjectURL(item.url);aiAttachments=aiAttachments.filter(x=>x!==item);drawAIImages();});box.append(img,remove);aiImages.append(box);}}
-function addAIImages(files){if(!isAppOwner(user))return;for(const f of files){if(!f.type.startsWith('image/')||f.size>20*1024*1024||aiAttachments.length>=4){aiStatus.textContent='Use up to four images, each under 20 MB.';continue;}aiAttachments.push({file:f,url:URL.createObjectURL(f)});}drawAIImages();}
-aiFile.onchange=()=>{addAIImages(aiFile.files);aiFile.value='';};aiRequest.addEventListener('paste',e=>{const files=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));if(files.length){e.preventDefault();addAIImages(files);}});
-const pasteAI=aiButton('Paste photo',async()=>{try{const items=await navigator.clipboard.read();for(const item of items){const type=item.types.find(t=>t.startsWith('image/'));if(type){const blob=await item.getType(type);addAIImages([new File([blob],'Screenshot.'+type.split('/')[1],{type})]);}}}catch(e){aiStatus.textContent='Clipboard unavailable. Paste into the request field or choose a photo.';}});
-const saveAI=aiButton('Save photos',()=>{for(const item of aiAttachments){const a=document.createElement('a');a.href=item.url;a.download=item.file.name||'Screenshot.png';a.click();}aiStatus.textContent='Attach saved photos manually in ChatGPT.';});
-aiTools.append(aiButton('＋ Photo',()=>aiFile.click()),pasteAI,saveAI);aiRequest.after(aiFile,aiTools,aiImages);const aiQuick=document.createElement('div');aiQuick.className='ssAITools';for(const label of ['Fix error','Improve design','New feature','Check deployment'])aiQuick.append(aiButton(label,()=>{aiRequest.value=label+': '+aiRequest.value;aiRequest.focus();}));aiRequest.before(aiQuick);
-const aiOriginalOpen=aiOpen.onclick;aiOpen.onclick=()=>{if(!aiAllowed())return;aiOriginalOpen();if(aiAttachments.length)aiStatus.textContent='Photos are not transferred by the link. Save or select them and attach them in ChatGPT.';};
-onAuthStateChanged(auth,()=>{for(const item of aiAttachments)URL.revokeObjectURL(item.url);aiAttachments=[];drawAIImages();});
-
-aiOpen.textContent='Proceed with request →';aiOpen.classList.add('ssAIProceed');aiOpen.type='button';aiCopy.type='button';aiNote.textContent='Describe your update, attach screenshots if needed, then tap Proceed. Avoid private user data.';const proceedAI=aiOpen.onclick;aiOpen.onclick=()=>{if(!aiAllowed())return;if(!confirm('Continue to ChatGPT with this modification request?'+(aiAttachments.length?' Attach your screenshots manually in ChatGPT.':'')))return;proceedAI();};
+function buildAdminPrompt(category,request,count){
+ return 'SmartSplit administrator development request\nRepository: https://github.com/1990sajith/SmartSplit\nLive application: https://1990sajith.github.io/SmartSplit/\nCategory: '+category+'\nRequested modification: '+request.trim()+(count?'\nScreenshots: '+count+' to be attached manually in ChatGPT.':'')+'\nInspect the current source first. Preserve existing data and authentication. Test changes, explain any required security rules, and verify deployment. Do not expose credentials or private user records.';
+}
+function mountAdminAssistant(env){
+ const {document,URL,navigator,File,ownerPanel,getUser,isOwner,subscribe}=env;
+ const permitted=()=>isOwner(getUser()), uid=()=>getUser()?.uid;
+ const el=(tag,cls='',text='')=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text)n.textContent=text;return n;};
+ const panel=el('details','ssAdminCentre ssAIStudio');panel.hidden=true;
+ const heading=el('summary','','AI development assistant');
+ const intro=el('p','ssAIHint','Improve SmartSplit with ChatGPT. Choose a category, describe your change and attach screenshots if needed.');
+ const categories=['Improve design','Fix error','New feature','Check deployment','Security review','Other'];
+ let category=categories[0],attachments=[],session=null;
+ const chips=el('div','ssAIChips');chips.setAttribute('role','group');chips.setAttribute('aria-label','Request category');
+ const btn=(label,fn,cls='')=>{const b=el('button',cls,label);b.type='button';b.onclick=fn;return b;};
+ const label=el('label','ssAIRequestLabel','What should we change?');
+ const request=el('textarea');request.rows=4;request.maxLength=3000;request.placeholder='Describe the screen, issue or feature and the result you want…';label.append(request);
+ const counter=el('small','ssAICounter');counter.setAttribute('aria-live','off');
+ const picker=el('input');picker.type='file';picker.accept='image/*';picker.multiple=true;picker.hidden=true;
+ const photoRow=el('div','ssAIChips');const thumbs=el('div','ssAIThumbs');
+ const hint=el('small','ssAIHint','Up to 4 images, 20 MB each. Images stay on this screen; attach them manually in ChatGPT. Avoid passwords and private records.');
+ const status=el('p','ssAIStatus');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const preview=el('details','ssAIPreview');const previewText=el('textarea');previewText.readOnly=true;previewText.rows=5;previewText.setAttribute('aria-label','Prepared request');preview.append(el('summary','','Preview prepared request'),previewText);
+ const prompt=()=>buildAdminPrompt(category,request.value,attachments.length);
+ function refresh(){
+   for(const [i,b] of Array.from(chips.children).entries())b.setAttribute('aria-pressed',String(categories[i]===category));
+   counter.textContent=request.value.length+' / 3000 characters · '+attachments.length+' / 4 photos';
+   const valid=permitted()&&request.value.trim().length>0;
+   proceed.disabled=!valid;copy.disabled=!valid;previewText.value=valid?prompt():'';
+   save.disabled=!attachments.length;clear.disabled=!request.value&&!attachments.length&&category===categories[0];
+ }
+ function clearPhotos(){for(const a of attachments)URL.revokeObjectURL(a.url);attachments=[];thumbs.replaceChildren();}
+ function drawPhotos(){
+   thumbs.replaceChildren();
+   for(const a of attachments){
+     const tile=el('div','ssAIPhoto');const img=el('img');img.src=a.url;img.alt='Screenshot '+(attachments.indexOf(a)+1);
+     const remove=btn('Remove',()=>{if(!permitted())return;URL.revokeObjectURL(a.url);attachments=attachments.filter(x=>x!==a);drawPhotos();refresh();});
+     remove.setAttribute('aria-label','Remove '+img.alt);tile.append(img,remove);thumbs.append(tile);
+   }refresh();
+ }
+ function addPhotos(files){
+   if(!permitted())return;
+   let skipped=0;
+   for(const f of files){if(!f.type?.startsWith('image/')||f.size>20*1024*1024||attachments.length>=4){skipped++;continue;}attachments.push({file:f,url:URL.createObjectURL(f)});}
+   drawPhotos();status.textContent=skipped?'Some files were skipped. Choose up to 4 images, 20 MB each.':attachments.length+' screenshot(s) ready for manual attachment.';
+ }
+ for(const c of categories)chips.append(btn(c,()=>{if(!permitted())return;category=c;refresh();},'ssAIChip'));
+ request.addEventListener('input',()=>{status.textContent='';refresh();});
+ picker.onchange=()=>{addPhotos(Array.from(picker.files||[]));picker.value='';};
+ function pasteEvent(e){if(!permitted())return;const files=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));if(files.length){e.preventDefault();addPhotos(files);}}
+ request.addEventListener('paste',pasteEvent);
+ const paste=btn('Paste photo',async()=>{if(!permitted())return;const id=uid();try{const items=await navigator.clipboard.read();let files=[];for(const item of items){const type=item.types.find(t=>t.startsWith('image/'));if(type){const blob=await item.getType(type);files.push(new File([blob],'Screenshot.'+type.split('/')[1],{type}));}}if(!permitted()||uid()!==id)return;if(files.length)addPhotos(files);else status.textContent='No image found on the clipboard.';}catch(e){if(permitted()&&uid()===id)status.textContent='Clipboard unavailable. Choose a photo or paste into the request field.';}});
+ const save=btn('Save photos',()=>{if(!permitted())return;for(const a of attachments){const link=el('a');link.href=a.url;link.download=a.file.name||'Screenshot.png';link.click();}status.textContent='Use the saved images when attaching screenshots in ChatGPT.';});
+ photoRow.append(btn('+ Add photo',()=>{if(permitted())picker.click();}),paste,save);
+ const proceed=btn('Proceed to ChatGPT →',()=>{if(!permitted()||!request.value.trim())return;const text=prompt();const link=el('a');link.href='https://chatgpt.com/?q='+encodeURIComponent(text);link.target='_blank';link.rel='noopener noreferrer';link.click();status.textContent=attachments.length?'In ChatGPT, review the request and attach your screenshots manually.':'In ChatGPT, review and submit the prepared request. If it did not prefill, use Copy request.';},'ssAIPrimary');
+ const copy=btn('Copy request',async()=>{if(!permitted()||!request.value.trim())return;const id=uid();try{await navigator.clipboard.writeText(prompt());if(permitted()&&uid()===id)status.textContent='Copied. Paste the request into ChatGPT.';}catch(e){if(permitted()&&uid()===id){preview.open=true;previewText.focus();previewText.select();status.textContent='Clipboard unavailable. Select and copy the prepared request manually.';}}});
+ function reset(){request.value='';picker.value='';category=categories[0];clearPhotos();preview.open=false;status.textContent='';refresh();}
+ const clear=btn('Clear draft',()=>{if(!permitted())return;reset();});
+ const actions=el('div','ssAIChips');actions.append(copy,clear);
+ panel.append(heading,intro,chips,label,counter,picker,photoRow,thumbs,hint,preview,proceed,actions,status);
+ ownerPanel.after(panel);
+ subscribe(u=>{const allowed=isOwner(u);const next=allowed?u.uid:null;panel.hidden=!allowed;if(next!==session||!allowed){session=next;panel.open=false;reset();}else refresh();});
+ refresh();
+ return {panel,request,proceed,copy,clear,previewText,chips,picker,thumbs,counter,status};
+}
+mountAdminAssistant({document,URL,navigator,File,ownerPanel,getUser:()=>user,isOwner:isAppOwner,subscribe:fn=>onAuthStateChanged(auth,fn)});
