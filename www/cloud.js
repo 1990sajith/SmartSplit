@@ -271,6 +271,21 @@ const addFriendCompact=$('ssAddFriend');addFriendCompact.innerHTML='<svg width="
 $('ssFriendSearch').setAttribute('aria-label','Search friends');$('ssFriendSearch').type='search';
 const developerFooter=document.querySelector('footer');if(developerFooter){developerFooter.classList.add('ssDeveloperCredit');accountPage.append(developerFooter);}
 fab.classList.add('ssFabCompact');fab.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';fab.setAttribute('aria-label','Add expense');fab.title='Add expense';
+/* Compact group settings and local chat tools. */
+denseGroup.append(groupSettings);
+deleteButton.textContent='⌫ Delete group';deleteButton.style.cssText='background:transparent;color:#b42318;border:1px solid currentColor;border-radius:8px;width:auto;min-height:40px;padding:5px 10px;font-size:12px;margin:4px 0';deleteButton.setAttribute('aria-label','Delete group');
+fab.hidden=true;fab.style.setProperty('display','none','important');
+const chatTools=document.createElement('div');chatTools.style.cssText='display:flex;gap:6px;flex-wrap:wrap;margin:5px 0';
+const chatTool=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='width:auto;min-height:40px;padding:5px 9px;font-size:12px;margin:0';b.onclick=fn;chatTools.append(b);return b;};
+chatSearch.hidden=true;chatTool('Search',()=>{chatSearch.hidden=!chatSearch.hidden;if(!chatSearch.hidden)chatSearch.focus();else{chatSearch.value='';chatSearch.oninput();}});
+chatTool('Latest ↓',()=>{$('chatRows').scrollTop=$('chatRows').scrollHeight;});
+const emojiMenu=document.createElement('div');emojiMenu.hidden=true;emojiMenu.style.cssText='display:flex;flex-wrap:wrap;gap:4px';emojiMenu.style.display='none';
+chatTool('☺ Emoji',()=>{emojiMenu.hidden=!emojiMenu.hidden;emojiMenu.style.display=emojiMenu.hidden?'none':'flex';});
+for(const emoji of ['👍','😊','🙏','✅','💰','📌','🎉']){const b=document.createElement('button');b.type='button';b.textContent=emoji;b.style.cssText='width:auto;min-height:40px;padding:5px 9px;margin:0';b.onclick=()=>{const input=$('chatMessage');if(input.value.length+emoji.length<=1000)input.value+=emoji;input.focus();};emojiMenu.append(b);}
+$('chatRows').before(chatTools,emojiMenu);
+const chatInput=$('chatMessage'),chatSend=$('sendChat'),chatComposer=document.createElement('div');chatComposer.style.cssText='display:flex;gap:6px;align-items:center;margin-top:6px';chatInput.closest('label').before(chatComposer);chatComposer.append(chatInput,chatSend);chatInput.setAttribute('aria-label','Message');chatInput.style.cssText='flex:1;min-width:0;margin:0;font-size:14px';chatSend.style.cssText='width:auto;min-height:44px;padding:6px 12px;margin:0;font-size:13px';chatPanel.style.padding='8px';chatHead.style.padding='8px';$('chatRows').style.padding='8px';
+const originalChatRender=renderChat;renderChat=function(){originalChatRender();chatSearch.oninput();const root=$('chatRows');for(const bubble of root.querySelectorAll(':scope > div')){const body=bubble.children[1];if(!body)continue;bubble.style.padding='6px 9px';bubble.style.fontSize='13px';const copy=document.createElement('button');copy.type='button';copy.textContent='Copy';copy.style.cssText='width:auto;min-height:32px;padding:2px 6px;font-size:11px;margin:2px 0 0;background:transparent;color:#17352c;border:1px solid #9ab5a9';copy.onclick=async()=>{try{await navigator.clipboard.writeText(body.textContent);status('Message copied');}catch(e){err(e);}};bubble.append(copy);}};
+
 
 nav.prepend(nav.querySelector('[data-tab="1"]'));
 const connectionPanel=document.createElement('details');connectionPanel.innerHTML='<summary>Find registered users</summary><small>Search by exact public username. Enable discovery to let others find you.</small><input id="friendLookup" placeholder="Public username" maxlength="30"><button id="findRegistered">Search</button><div id="friendResult"></div><button id="enableDiscovery">Set my public username</button>'; $('ssFriendSearch').after(connectionPanel);
