@@ -41,19 +41,54 @@ function suggestSettlements(expenses, recordedPayments) {
 }
 function renderGroupMembers(names, balances, money) {
   const members = people.filter(person => group.memberIds.includes(person.id));
+  const totals = new Map(members.map(({ id }) => [id, { share: 0, paid: 0, sent: 0, received: 0 }]));
+
+  for (const expense of entries) {
+    const payer = totals.get(expense.payer);
+    if (payer) payer.paid += expense.amount;
+    for (const [id, share] of Object.entries(expense.shares)) {
+      const member = totals.get(id);
+      if (member) member.share += share;
+    }
+  }
+  for (const payment of payments) {
+    const sender = totals.get(payment.from);
+    const recipient = totals.get(payment.to);
+    if (sender) sender.sent += payment.amount;
+    if (recipient) recipient.received += payment.amount;
+  }
+
+  function metrics(items) {
+    const list = document.createElement('dl');
+    list.className = 'ssMemberMetrics';
+    for (const [label, value] of items) {
+      const metric = document.createElement('div');
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const amount = document.createElement('dd');
+      amount.textContent = money(value);
+      metric.append(term, amount);
+      list.append(metric);
+    }
+    return list;
+  }
+
+  const openMembers = new Set(Array.from(
+    $('members').querySelectorAll('details[open]'), detail => detail.dataset.member
+  ));
   const cards = members.map(({ id }) => {
     const name = names[id];
     const balance = balances[id] || 0;
+    const { share, paid, sent, received } = totals.get(id);
     const card = document.createElement('div');
     card.className = 'ssMemberCard';
+    const header = document.createElement('div');
+    header.className = 'ssMemberCardHeader';
     const avatar = document.createElement('span');
     avatar.className = 'ssMemberAvatar';
     avatar.setAttribute('aria-hidden', 'true');
     avatar.textContent = name.split(/\s+/).slice(0, 2)
       .map(word => Array.from(word)[0] || '').join('').toUpperCase();
-
-    const details = document.createElement('div');
-    details.className = 'ssMemberDetails';
     const label = document.createElement('span');
     label.className = 'ssMemberName';
     label.textContent = name;
@@ -64,13 +99,25 @@ function renderGroupMembers(names, balances, money) {
       tag.textContent = role;
       label.append(' ', tag);
     }
+    header.append(avatar, label);
+
     const amount = document.createElement('strong');
     amount.className = 'ssMemberBalance';
     amount.dataset.balance = balance < 0 ? 'owes' : balance > 0 ? 'receives' : 'settled';
-    amount.textContent = money(Math.abs(balance)) +
-      (balance < 0 ? ' owes' : balance > 0 ? ' gets back' : ' settled');
-    details.append(label, amount);
-    card.append(avatar, details);
+    amount.textContent = balance === 0 ? 'Settled' :
+      (balance < 0 ? 'Owes ' : 'Gets back ') + money(Math.abs(balance));
+    card.append(header, amount, metrics([['Expense share', share], ['Paid for expenses', paid]]));
+
+    if (sent || received) {
+      const detail = document.createElement('details');
+      detail.className = 'ssMemberSettlements';
+      detail.dataset.member = id;
+      detail.open = openMembers.has(id);
+      const summary = document.createElement('summary');
+      summary.textContent = 'Settlements';
+      detail.append(summary, metrics([['Sent', sent], ['Received', received]]));
+      card.append(detail);
+    }
     return card;
   });
   $('members').replaceChildren(...cards);
