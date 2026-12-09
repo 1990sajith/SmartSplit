@@ -57,7 +57,7 @@ personalPage.innerHTML='<h2>Personal finance</h2><small>Private to your account 
 $('pfDate').value=localDate(new Date());$('pfMonth').value=$('pfDate').value.slice(0,7);
 let personalStops=[],personalTx=[],personalPlans=[],personalReady=false;
 function stopPersonal(){plannedRows=[];pfCommitReady=false;renderPlanned();stop(personalStops);personalTx=[];personalPlans=[];personalReady=false;for(const id of ['pfDesc','pfAmount','pfBudget','pfTarget'])$(id).value='';personalCats.forEach((c,i)=>$('pfLimit'+i).value='');$('pfHistory').replaceChildren();$('pfCategories').replaceChildren();for(const id of ['pfIncomeTotal','pfSpent','pfLeft','pfSavings','pfToday','pfWarning'])text(id,'—');}
-function startPersonal(u){personalStops.push(onSnapshot(collection(db,'personal',u.uid,'planned'),snap=>{if(user?.uid!==u.uid)return;plannedRows=snap.docs.map(d=>({id:d.id,...d.data()}));pfCommitReady=true;renderPlanned();refreshCommitDashboard();},err));const base=['personal',u.uid];personalStops.push(onSnapshot(collection(db,...base,'transactions'),snap=>{personalTx=snap.docs.map(d=>({id:d.id,...d.data()}));personalReady=true;renderPersonal();},err),onSnapshot(collection(db,...base,'budgets'),snap=>{personalPlans=snap.docs.map(d=>({id:d.id,...d.data()}));loadPersonalPlan();renderPersonal();},err));}
+function startPersonal(u){personalStops.push(onSnapshot(collection(db,'personal',u.uid,'planned'),snap=>{if(user?.uid!==u.uid)return;plannedRows=snap.docs.map(d=>({id:d.id,...d.data()}));pfCommitReady=true;renderPlanned();refreshCommitDashboard();ssDailySettlementReminder();},err));const base=['personal',u.uid];personalStops.push(onSnapshot(collection(db,...base,'transactions'),snap=>{personalTx=snap.docs.map(d=>({id:d.id,...d.data()}));personalReady=true;renderPersonal();},err),onSnapshot(collection(db,...base,'budgets'),snap=>{personalPlans=snap.docs.map(d=>({id:d.id,...d.data()}));loadPersonalPlan();renderPersonal();},err));}
 const pfMoney=n=>Math.round(Number(n)*100);function validPF(n){return Number.isSafeInteger(n)&&n>=0&&n<=100000000;}
 function planId(){return $('pfCurrency').value+'_'+$('pfMonth').value;}
 function loadPersonalPlan(){const p=personalPlans.find(x=>x.id===planId());$('pfBudget').value=p?p.limit/100:'';$('pfTarget').value=p?p.target/100:'';personalCats.forEach((c,i)=>$('pfLimit'+i).value=p?.limits?.[c]!=null?p.limits[c]/100:'');}
@@ -321,6 +321,27 @@ function startReminders(u){reminderRows=[];reminderSeen=new Set();stops.push(onS
 async function paymentReminder(name,currency){const uid=user?.uid;if(!uid)return;try{const v=await smartForm('Payment reminder',[{label:'Friend / group / payment',value:name},{label:'Amount ('+currency+')',type:'number',max:1000000},{label:'Due date and time (local)',type:'datetime-local'},{label:'Remind days before (1–30)',type:'number',value:'3',max:30}],'Set reminder','In-app reminders appear when SmartSplit is open.');if(!v||user?.uid!==uid)return;const due=new Date(v[2]).getTime(),days=Number(v[3]),amount=Math.round(Number(v[1])*100);if(!v[0]||!Number.isSafeInteger(amount)||amount<=0||amount>100000000||!Number.isInteger(days)||days<1||days>30||!Number.isFinite(due)||due<=Date.now())throw Error('Enter a future due date and valid amount');await addDoc(collection(db,'personal',uid,'reminders'),{name:v[0],currency,amount,due,remindAt:due-days*86400000,state:'pending'});status('Payment reminder saved');}catch(e){err(e);}}
 function drawReminders(){if(!user||!verified(user))return;const root=$('reminderRows');root.replaceChildren();for(const r of reminderRows.sort((a,b)=>a.due-b.due)){if(r.state!=='pending')continue;const row=document.createElement('div');row.className='balanceRow';const label=document.createElement('span');label.textContent=r.name+' · '+r.currency+' '+(r.amount/100).toFixed(2)+' · Due '+new Date(r.due).toLocaleString();row.append(label);for(const state of ['completed','cancelled']){const b=document.createElement('button');b.textContent=state==='completed'?'Done':'Cancel';b.onclick=async()=>{try{await updateDoc(doc(db,'personal',user.uid,'reminders',r.id),{state});}catch(e){err(e);}};row.append(b);}root.append(row);if(Date.now()>=r.remindAt&&!reminderSeen.has(r.id)){reminderSeen.add(r.id);unreadSmart++;updateSmartBell();const line=document.createElement('div');line.className='notice';line.textContent='Payment reminder · '+label.textContent;$('activity').prepend(line);text('noticeCount',String($('activity').children.length));}}}
 setInterval(drawReminders,60000);
+/* Daily private planned settlement digest; no new database permissions. */
+const ssDailySeen=new Set();
+function ssDailySettlementReminder(){
+ if(!user||!verified(user)||!pfCommitReady||document.hidden)return;
+ const now=new Date();if(now.getHours()<8)return;
+ const day=localDate(now),key='ssDailySettlement:'+user.uid+':'+day;
+ if(ssDailySeen.has(key))return;
+ try{if(localStorage.getItem(key)==='1')return;}catch{}
+ const pending=plannedRows.filter(x=>x.state==='pending'&&Number.isSafeInteger(x.amount)&&x.amount>0);
+ if(!pending.length)return;
+ const totals=new Map();for(const x of pending)totals.set(x.currency,(totals.get(x.currency)||0)+x.amount);
+ const overdue=pending.filter(x=>x.date<day).length;
+ const due=pending.filter(x=>x.date===day).length;
+ const line=document.createElement('div');line.className='notice';
+ line.textContent='Daily settlement reminder · '+pending.length+' pending · '+overdue+' overdue · '+due+' due today · '+Array.from(totals,([c,n])=>c+' '+(n/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})).join(' / ');
+ $('activity').prepend(line);unreadSmart++;updateSmartBell();text('noticeCount',String($('activity').children.length));
+ ssDailySeen.add(key);try{localStorage.setItem(key,'1');}catch{}
+}
+setInterval(ssDailySettlementReminder,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)ssDailySettlementReminder();});
+
 
 const avatarEditor=document.createElement('div');avatarEditor.className='ssAvatarEditor';const avatarPreview=document.createElement('span');avatarPreview.className='ssAvatarPreview';const avatarControls=document.createElement('div');const avatarInput=document.createElement('input');avatarInput.type='file';avatarInput.accept='image/*';avatarInput.hidden=true;const avatarChoose=document.createElement('button');avatarChoose.textContent='Change photo';avatarChoose.onclick=()=>avatarInput.click();const avatarRemove=document.createElement('button');avatarRemove.textContent='Remove';avatarControls.append(avatarChoose,avatarRemove,avatarInput);avatarEditor.append(avatarControls);profileRow.append(avatarEditor);
 let ownAvatar='',avatarCache=new Map();
