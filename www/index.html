@@ -44,7 +44,17 @@ body:not(.ssDark)[data-ss-theme]{background:var(--ss-page,#f4f7f6)}
 .ssGuestTheme{font-size:12px!important;min-height:40px!important}
 body.ssDark .ssThemeCard{border-color:#587268}body.ssDark .ssThemeCard[aria-pressed=true]{border-color:#a7e5cf;outline-color:#a7e5cf}
 @media(max-width:330px){.ssThemeGrid{gap:6px}.ssThemeDialog{padding:10px}}
-</style><style id="ssCompactFinanceSelectors">.ssPersonalCompact .ssPfFilters{grid-template-columns:minmax(0,100px) minmax(0,180px);justify-content:start;gap:6px;margin:5px 0 8px}.ssPersonalCompact .ssPfFilters label{display:flex;flex-direction:column;gap:2px;font-size:10px!important;line-height:1.2;margin:0!important}.ssPersonalCompact .ssPfFilters #pfCurrency,.ssPersonalCompact .ssPfFilters #pfMonth{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;height:36px!important;min-height:36px!important;padding:4px 8px!important;margin:0!important;border-radius:9px!important;font-size:16px!important;line-height:1.2!important}.ssPersonalCompact .ssPfFilters #pfMonth::-webkit-date-and-time-value{text-align:left;margin:0}.ssPersonalCompact .ssPfFilters :focus-visible{outline:2px solid var(--ss-accent,#087d62);outline-offset:2px}@media(max-width:320px){.ssPersonalCompact .ssPfFilters{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}}</style><style>
+</style><style id="ssCompactFinanceSelectors">
+.ssPersonalCompact{padding:10px!important}
+.ssPersonalCompact>h2{font-size:17px;line-height:1.2;margin:0 0 3px}
+.ssPersonalCompact>small{display:block;font-size:11px;line-height:1.3}
+.ssPersonalCompact .ssPfFilters{grid-template-columns:minmax(0,76px) minmax(0,164px);justify-content:start;gap:6px;margin:4px 0 6px}
+.ssPersonalCompact .ssPfFilters label{display:flex;flex-direction:column;gap:2px;font-size:10px!important;line-height:1.2;margin:0!important}
+.ssPersonalCompact .ssPfFilters #pfCurrency,.ssPersonalCompact .ssPfFilters #pfMonth{box-sizing:border-box;width:100%!important;min-width:0!important;max-width:100%;height:32px!important;min-height:32px!important;padding:0 6px!important;margin:0!important;border-radius:7px!important;font-size:16px!important;line-height:1.2!important}
+.ssPersonalCompact .ssPfFilters #pfMonth{-webkit-appearance:none;appearance:none}
+.ssPersonalCompact .ssPfFilters #pfMonth::-webkit-date-and-time-value{text-align:start;margin:0}
+.ssPersonalCompact .ssPfFilters :focus-visible{outline:2px solid var(--ss-accent,#087d62);outline-offset:2px}
+</style><style>
 #groupPanel #members{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,139px),1fr));gap:5px;margin:4px 0 8px;align-items:start}
 .ssMemberCard{min-width:0;padding:6px 7px;border:1px solid #175c4926;border-radius:7px}
 .ssMemberCardHeader{display:flex;align-items:center;gap:5px}
