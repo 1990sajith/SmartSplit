@@ -73,10 +73,13 @@ function renderGroupMembers(names, balances, money) {
     return list;
   }
 
-  const openMembers = new Set(Array.from(
-    $('members').querySelectorAll('details[open]'), detail => detail.dataset.member
-  ));
-  const cards = members.map(({ id }) => {
+  const myId=user.uid;
+  const direct=new Map();
+  for(const t of suggestSettlements(entries,payments)){
+    if(t.from===myId)direct.set(t.to,(direct.get(t.to)||0)-t.amount);
+    if(t.to===myId)direct.set(t.from,(direct.get(t.from)||0)+t.amount);
+  }
+  const cards = members.slice().sort((a,b)=>Number(b.id===myId)-Number(a.id===myId)).map(({ id }) => {
     const name = names[id];
     const balance = balances[id] || 0;
     const { share, paid, sent, received } = totals.get(id);
@@ -104,19 +107,17 @@ function renderGroupMembers(names, balances, money) {
     const amount = document.createElement('strong');
     amount.className = 'ssMemberBalance';
     amount.dataset.balance = balance < 0 ? 'owes' : balance > 0 ? 'receives' : 'settled';
-    amount.textContent = balance === 0 ? 'Settled' :
-      (balance < 0 ? 'Owes ' : 'Gets back ') + money(Math.abs(balance));
-    card.append(header, amount, metrics([['Expense share', share], ['Paid for expenses', paid]]));
-
-    if (sent || received) {
-      const detail = document.createElement('details');
-      detail.className = 'ssMemberSettlements';
-      detail.dataset.member = id;
-      detail.open = openMembers.has(id);
-      const summary = document.createElement('summary');
-      summary.textContent = 'Settlements';
-      detail.append(summary, metrics([['Sent', sent], ['Received', received]]));
-      card.append(detail);
+    const balanceLabel=document.createElement('small');
+    balanceLabel.className='ssMemberBalanceLabel';
+    balanceLabel.textContent=balance===0?'Group balance · Settled':balance<0?'Group balance · To pay':'Group balance · To receive';
+    amount.textContent=money(Math.abs(balance));
+    const balanceBox=document.createElement('div');balanceBox.className='ssMemberBalanceBox';balanceBox.dataset.balance=amount.dataset.balance;balanceBox.append(balanceLabel,amount);
+    card.append(header,balanceBox,metrics([['Expense share',share],['Paid for expenses',paid],['Settlements sent',sent],['Settlements received',received]]));
+    if(id!==myId){
+      const n=direct.get(id)||0, relation=document.createElement('div');
+      relation.className='ssMemberDirect';relation.dataset.balance=n<0?'owes':n>0?'receives':'settled';
+      const title=document.createElement('span');title.textContent=n<0?'You owe this member':n>0?'This member owes you':'Between you · Settled';
+      const value=document.createElement('strong');value.textContent=money(Math.abs(n));relation.append(title,value);card.append(relation);
     }
     return card;
   });
