@@ -181,6 +181,41 @@ body.ssDark #ssTasks .task-dates .warn{color:#f8d28b}
 #ssTasks .task-scope-note[hidden]{display:none}
 @container (max-width:460px){#ssTasks .task-filter-options:has(.task-advanced[open]){display:block}#ssTasks .task-filter-options:has(.task-advanced[open]) .task-reset{margin-top:5px}#ssTasks .task-filter-pair select{font-size:12px}}
 
+/* Filters belong to the register itself, not to a separate dashboard toolbar. */
+#ssTasks .task-summary{margin:10px 0 5px;gap:6px;flex-wrap:wrap}
+#ssTasks .task-register-tools{display:flex;align-items:center;gap:8px}
+#ssTasks .task-register-tools .task-reset{font-size:11px;min-height:32px;padding:4px 8px;white-space:nowrap}
+#ssTasks .task-register-shell{border:1px solid var(--ss-border,#dce7e1);border-radius:10px;overflow:visible}
+#ssTasks .task-list,#ssTasks .task-list:has(.task-empty){border:0;border-radius:0 0 9px 9px;overflow:hidden}
+#ssTasks .task-register-head{position:relative;z-index:4;border-radius:9px 9px 0 0;border-bottom:1px solid var(--ss-border,#dce7e1);gap:7px;padding:0 9px;min-height:34px}
+#ssTasks .task-register-head .task-column-filter{position:relative;min-width:0;border:0;border-radius:0;padding:0;margin:0;background:transparent}
+#ssTasks .task-column-filter>summary{display:flex;align-items:center;justify-content:space-between;gap:3px;list-style:none;min-height:36px;line-height:1.15;padding:4px 2px;font-size:11px;font-weight:700;cursor:pointer;overflow-wrap:anywhere}
+#ssTasks .task-column-filter>summary::marker{content:''}
+#ssTasks .task-column-filter>summary::-webkit-details-marker{display:none}
+#ssTasks .task-column-filter>summary:focus-visible{outline:2px solid var(--ss-accent,#087d62);outline-offset:-2px;border-radius:4px}
+#ssTasks .task-filter-arrow{flex:none;font-size:13px;line-height:1;opacity:.75}
+#ssTasks .task-column-active>summary{color:var(--ss-accent,#087d62);box-shadow:inset 0 -2px currentColor}
+#ssTasks .task-column-active .task-filter-arrow{opacity:1;font-weight:900}
+#ssTasks .task-column-filter[open]>summary{background:var(--ss-card,#fff);border-radius:5px 5px 0 0}
+#ssTasks .task-column-menu{position:absolute;top:100%;left:0;width:min(260px,75vw);padding:10px;z-index:12;background:var(--ss-card,#fff);color:var(--ss-text,#263d37);border:1px solid var(--ss-border,#cbd9d3);border-radius:8px;box-shadow:0 8px 24px #162f2926;box-sizing:border-box}
+#ssTasks .task-column-menu label{display:block;margin:0 0 6px;font-size:12px;font-weight:600;color:inherit}
+#ssTasks .task-column-menu label[hidden]{display:none}
+#ssTasks .task-column-menu select,#ssTasks .task-column-menu input{width:100%;min-width:0;margin:3px 0 0;padding:7px 8px;min-height:36px;font-size:13px;font-weight:400}
+#ssTasks .task-column-menu .task-column-done{min-height:32px;padding:5px 10px;font-size:12px;margin:2px 0 0;width:100%}
+#ssTasks .task-menu-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#ssTasks .task-menu-dates input{font-size:12px;padding:6px 2px}
+#ssTasks .task-column-filter[data-column=owner] .task-column-menu,#ssTasks .task-column-filter[data-column=priority] .task-column-menu,#ssTasks .task-column-end .task-column-menu{left:auto;right:0}
+body.ssDark #ssTasks .task-column-menu{background:#192b26;color:#e5eee9}
+body.ssDark #ssTasks .task-column-filter[open]>summary{background:#192b26}
+@container(max-width:559px){
+ #ssTasks .task-register-head{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 6px;padding:0 8px}
+ #ssTasks .task-register-head>span:last-child{display:none}
+ #ssTasks .task-column-filter>summary{min-height:36px;font-size:11px}
+ #ssTasks .task-column-filter[data-column=priority] .task-column-menu{left:auto;right:0}
+ #ssTasks .task-column-filter[data-column=owner] .task-column-menu{left:0;right:auto}
+ #ssTasks .task-column-filter[data-column=status] .task-column-menu,#ssTasks .task-column-end .task-column-menu{left:50%;right:auto;transform:translateX(-50%);width:min(245px,72vw)}
+}
+
 `;
 export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  root.id='ssTasks';root.hidden=true;
@@ -200,15 +235,35 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  <label class="wide">Update / follow-up note<textarea name="note" maxlength="1200" placeholder="Record today's progress or response"></textarea></label>
  </div><div class="task-actions"><button type="submit">Save task</button><button type="button" class="task-secondary" data-act="cancel">Cancel</button></div></form>
  <div class="task-status" role="status" aria-live="polite"></div>
- <div class="task-toolbar"><input type="search" aria-label="Search tasks" placeholder="Search tasks, projects, people…"><select aria-label="Filter tasks" class="task-filter"></select></div>
- <div class="task-toolbar task-filter-pair"><select aria-label="Filter by responsible person" class="task-owner-filter"><option value="">All responsible people</option></select><select aria-label="Filter by project" class="task-project-filter"><option value="">All projects</option></select></div>
- <div class="task-toolbar"><select aria-label="Filter priority" class="task-priority"><option value="">All priorities</option></select><select aria-label="Sort tasks" class="task-sort"><option value="due">Due date</option><option value="priority">Priority</option><option value="updated">Last updated</option><option value="status">Status</option><option value="owner">Responsible person</option><option value="project">Project</option><option value="follow">Follow-up date</option></select></div>
- <div class="task-filter-options"><details class="task-advanced"><summary>More filters <span class="task-advanced-count"></span></summary>
- <div class="task-toolbar task-filter-pair"><select aria-label="Filter category" class="task-category-filter"><option value="">All categories</option></select><select aria-label="Filter due date" class="task-due-filter"><option value="">All due dates</option><option value="today">Due today</option><option value="overdue">Overdue (open)</option><option value="week">Due within 7 days</option><option value="upcoming">Upcoming due dates</option><option value="missing">No due date</option></select></div>
- <div class="task-toolbar task-filter-pair"><select aria-label="Filter follow-up date" class="task-follow-filter"><option value="">All follow-ups</option><option value="due">Follow-up due</option><option value="scheduled">Future follow-ups</option><option value="missing">No follow-up date</option></select></div>
- <div class="task-toolbar task-filter-pair task-range"><label>Due from<input type="date" class="task-due-from" aria-label="Due from"></label><label>Due to<input type="date" class="task-due-to" aria-label="Due to"></label></div>
- </details><button type="button" class="task-secondary task-reset" data-act="reset-filters">Reset filters</button></div>
- <small class="task-scope-note" aria-live="polite" hidden></small><label class="task-day" hidden>View tasks on date<input aria-label="Task date filter" type="date"></label><div class="task-summary"><h3>Open tasks</h3><small class="task-count"></small></div><div class="task-list"></div>
+ <div class="task-summary"><h3>Open tasks</h3><div class="task-register-tools"><small class="task-count"></small><button type="button" class="task-secondary task-reset" data-act="reset-filters">Clear filters</button></div></div>
+ <small class="task-scope-note" aria-live="polite" hidden></small>
+ <div class="task-register-shell">
+ <div class="task-register-head" aria-label="Task list column filters">
+  <details class="task-column-filter" data-column="task">
+   <summary>Task / project <span class="task-filter-arrow" aria-hidden="true">▾</span></summary>
+   <div class="task-column-menu"><label>Search<input type="search" aria-label="Search tasks" placeholder="Search tasks, projects, people…"></label><label>Project<select aria-label="Filter by project" class="task-project-filter"><option value="">All projects</option></select></label><label>Category<select aria-label="Filter category" class="task-category-filter"><option value="">All categories</option></select></label><button type="button" class="task-secondary task-column-done">Done</button></div>
+  </details>
+  <details class="task-column-filter" data-column="status">
+   <summary>Status <span class="task-filter-arrow" aria-hidden="true">▾</span></summary>
+   <div class="task-column-menu"><label>Task status<select aria-label="Filter tasks" class="task-filter"></select></label><label class="task-day" hidden>View tasks on date<input aria-label="Task date filter" type="date"></label><button type="button" class="task-secondary task-column-done">Done</button></div>
+  </details>
+  <details class="task-column-filter" data-column="priority">
+   <summary>Priority <span class="task-filter-arrow" aria-hidden="true">▾</span></summary>
+   <div class="task-column-menu"><label>Priority<select aria-label="Filter priority" class="task-priority"><option value="">All priorities</option></select></label><button type="button" class="task-secondary task-column-done">Done</button></div>
+  </details>
+  <details class="task-column-filter" data-column="owner">
+   <summary>Responsible <span class="task-filter-arrow" aria-hidden="true">▾</span></summary>
+   <div class="task-column-menu"><label>Responsible person<select aria-label="Filter by responsible person" class="task-owner-filter"><option value="">All responsible people</option></select></label><button type="button" class="task-secondary task-column-done">Done</button></div>
+  </details>
+  <details class="task-column-filter task-column-end" data-column="dates">
+   <summary>Due / follow-up <span class="task-filter-arrow" aria-hidden="true">▾</span></summary>
+   <div class="task-column-menu"><label>Due date<select aria-label="Filter due date" class="task-due-filter"><option value="">All due dates</option><option value="today">Due today</option><option value="overdue">Overdue (open)</option><option value="week">Due within 7 days</option><option value="upcoming">Upcoming due dates</option><option value="missing">No due date</option></select></label>
+   <label>Follow-up date<select aria-label="Filter follow-up date" class="task-follow-filter"><option value="">All follow-ups</option><option value="due">Follow-up due</option><option value="scheduled">Future follow-ups</option><option value="missing">No follow-up date</option></select></label>
+   <div class="task-menu-dates"><label>Due from<input type="date" class="task-due-from" aria-label="Due from"></label><label>Due to<input type="date" class="task-due-to" aria-label="Due to"></label></div>
+   <label>Sort tasks<select aria-label="Sort tasks" class="task-sort"><option value="due">Due date</option><option value="priority">Priority</option><option value="updated">Last updated</option><option value="status">Status</option><option value="owner">Responsible person</option><option value="project">Project</option><option value="follow">Follow-up date</option></select></label><button type="button" class="task-secondary task-column-done">Done</button></div>
+  </details>
+  <span aria-hidden="true"></span>
+ </div><div class="task-list"></div></div>
  <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks are saved on this device for your signed-in account. Optional Google Sheets monitoring copies tasks to your Google Drive; it does not sync edits back. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><div class="task-sheets"></div><input type="file" accept=".json,application/json" hidden></details>`;
  const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('[type=search]'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input'),ownerFilter=q('.task-owner-filter'),projectFilter=q('.task-project-filter'),categoryFilter=q('.task-category-filter'),dueFilter=q('.task-due-filter'),followFilter=q('.task-follow-filter'),fromFilter=q('.task-due-from'),toFilter=q('.task-due-to');dayInput.value=dayKey();
  const fill=(select,values)=>values.forEach(v=>select.add(new Option(v,v)));
@@ -230,6 +285,15 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  }
  function commit(t){return save(rows.some(x=>x.id===t.id)?rows.map(x=>x.id===t.id?t:x):[t,...rows]);}
  const scopeControls=[ownerFilter,projectFilter,categoryFilter,priority,dueFilter,followFilter,fromFilter,toFilter,search];
+ const columnFilters=[...root.querySelectorAll('.task-column-filter')];
+ function closeColumnFilters(except=null){for(const d of columnFilters)if(d!==except)d.open=false;}
+ for(const d of columnFilters){
+  const trigger=d.querySelector('summary');
+  trigger.addEventListener('click',()=>{if(!d.open)closeColumnFilters(d);});
+  d.querySelector('.task-column-done').onclick=()=>{d.open=false;trigger.focus();};
+  d.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();d.open=false;trigger.focus();}});
+ }
+ document.addEventListener('click',e=>{if(!columnFilters.some(d=>d.contains(e.target)))closeColumnFilters();});
  function scopeOptions(select,all,values,missingLabel){
   const previous=select.value,seen=new Map();
   for(const v of values){const k=valueKey(v);if(k!=='missing'&&!seen.has(k))seen.set(k,String(v).trim());}
@@ -242,8 +306,8 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  function updateScopeOptions(){scopeOptions(ownerFilter,'All responsible people',rows.flatMap(t=>taskOwnerParts(t).length?taskOwnerParts(t):['']),'Unassigned');scopeOptions(projectFilter,'All projects',rows.map(t=>t.project),'No project');}
  function currentScope(){return {owner:ownerFilter.value,project:projectFilter.value,category:categoryFilter.value,priority:priority.value,due:dueFilter.value,follow:followFilter.value,from:fromFilter.value,to:toFilter.value,search:search.value};}
  function resetScope(){for(const c of scopeControls)c.value='';filter.value='pending';sort.value='due';dayInput.value=dayKey();}
- q('[data-act=reset-filters]').onclick=()=>{resetScope();render();};
- function setFilter(v){filter.value=v;render();q('.task-summary').scrollIntoView({block:'nearest',behavior:'smooth'});}
+ q('[data-act=reset-filters]').onclick=()=>{resetScope();closeColumnFilters();render();};
+ function setFilter(v){filter.value=v;closeColumnFilters();render();q('.task-summary').scrollIntoView({block:'nearest',behavior:'smooth'});}
  for(const k of ['today','overdue','follow','pending','waiting','completed']){
   const b=button('', 'task-metric',()=>setFilter(k));b.dataset.filter=k;b.append(el('span','',labels[k]),el('strong','','0'));metrics.append(b);
  }
@@ -263,8 +327,9 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  function render(){
   const day=dayKey();updateScopeOptions();const scope=currentScope(),scoped=filterTaskScope(rows,scope,day),stats=taskStats(scoped,day),globalStats=taskStats(rows,day);
   onCounts({...globalStats,attention:rows.filter(t=>taskFilters.overdue(t,day)||taskFilters.follow(t,day)).length});q('.task-day').hidden=filter.value!=='day';
-  const applied=scopeControls.filter(c=>c.value.trim()).length,advanced=[categoryFilter,dueFilter,followFilter,fromFilter,toFilter].filter(c=>c.value).length,summaryNote=q('.task-scope-note');
-  q('.task-advanced-count').textContent=advanced?'('+advanced+' active)':'';
+  const applied=scopeControls.filter(c=>c.value.trim()).length,summaryNote=q('.task-scope-note');
+  const activeColumns={task:!!(search.value.trim()||projectFilter.value||categoryFilter.value),status:filter.value!=='pending',priority:!!priority.value,owner:!!ownerFilter.value,dates:!!(dueFilter.value||followFilter.value||fromFilter.value||toFilter.value||sort.value!=='due')};
+  for(const d of columnFilters){d.classList.toggle('task-column-active',activeColumns[d.dataset.column]);const label=d.querySelector('summary');label.title=activeColumns[d.dataset.column]?'Filter active — click to change':'Click to filter';}
   summaryNote.hidden=!applied;summaryNote.textContent=fromFilter.value&&toFilter.value&&fromFilter.value>toFilter.value?'Due from must be on or before due to.':applied?'Dashboard filtered to '+scoped.length+' of '+rows.length+' tasks.':'';
   q('[data-act=reset-filters]').disabled=!applied&&filter.value==='pending'&&sort.value==='due';
   q('.task-date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · Private on this device';
@@ -273,7 +338,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   visible.sort((a,b)=>sort.value==='owner'?String(a.owner||'').localeCompare(String(b.owner||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='project'?String(a.project||'').localeCompare(String(b.project||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='follow'?(a.follow||'9999').localeCompare(b.follow||'9999')||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='status'?statuses.indexOf(a.status)-statuses.indexOf(b.status)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):(a.due||'9999').localeCompare(b.due||'9999')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
   q('.task-summary h3').textContent=labels[filter.value];q('.task-count').textContent=visible.length===rows.length?visible.length+' '+(visible.length===1?'task':'tasks'):visible.length+' of '+rows.length+' tasks';const expanded=new Set([...list.querySelectorAll('details.task-card[open]')].map(n=>n.dataset.id));list.replaceChildren();
   if(!visible.length){list.append(el('div','task-empty',rows.length?'No matching tasks. Try a different filter.':'No tasks yet. Add your first daily task.'));return;}
-  const header=el('div','task-register-head');header.setAttribute('aria-hidden','true');for(const label of ['Task / project','Status','Priority','Responsible','Due / follow-up',''])header.append(el('span','',label));list.append(header);
+
   for(const t of visible){
    const late=taskFilters.overdue(t,day),follow=taskFilters.follow(t,day),card=el('details','task-card'+(late?' task-late':''));
    card.dataset.id=t.id;card.open=expanded.has(t.id);
@@ -335,7 +400,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
    if(save([...existing.values()]))msg(count+' tasks restored.');
   }catch(e){msg(e.message||'Could not restore backup.',true);}
  };
- subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;uid=next;rows=[];storageReady=false;closeEditor();msg('');resetScope();if(uid)read();googleSheet.account(uid);render();});
+ subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;uid=next;rows=[];storageReady=false;closeEditor();msg('');resetScope();closeColumnFilters();if(uid)read();googleSheet.account(uid);render();});
  window.addEventListener('storage',e=>{if(uid&&e.key===uidKey(uid)){closeEditor();if(read()){render();googleSheet.changed();}}});
  function refresh(){if(uid)render();}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!root.hidden)refresh();});
