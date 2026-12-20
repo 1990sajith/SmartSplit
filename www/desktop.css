@@ -1,0 +1,102 @@
+/* SmartSplit desktop workspace. Narrow windows retain the touch-first layout. */
+@media screen and (min-width:1024px){
+  :root{--ss-desktop-nav:clamp(164px,11vw,204px);--ss-desktop-gutter:clamp(16px,1.65vw,32px);--ss-desktop-header:74px}
+  html{scroll-padding-block-start:calc(var(--ss-desktop-header) + 50px)}
+  body:has(#app:not([hidden])){min-height:100dvh}
+  body:has(#app:not([hidden])) header.ssHeaderCompact{padding:7px var(--ss-desktop-gutter)!important;box-sizing:border-box;z-index:30}
+  body:has(#app:not([hidden])) header.ssHeaderCompact h1{font-size:25px!important;gap:10px!important}
+  body:has(#app:not([hidden])) header.ssHeaderCompact h1 img{width:32px;height:32px}
+  body:has(#app:not([hidden])) header.ssHeaderCompact h1 small{font-size:11px!important}
+  body:has(#app:not([hidden])) .ssHeaderMeta,body:has(#app:not([hidden])) .ssHeaderMeta #status{font-size:12px!important}
+  main:has(#app:not([hidden])){box-sizing:border-box;max-width:none;width:100%;margin:0;padding:var(--ss-desktop-gutter);padding-inline-start:calc(var(--ss-desktop-nav) + var(--ss-desktop-gutter));padding-bottom:32px;min-width:0}
+  #app:not([hidden]){min-width:0}
+  #app:not([hidden])>.ssNav{position:fixed;inset-block-start:var(--ss-desktop-header);inset-block-end:0;left:auto;right:auto;inset-inline-start:0;inset-inline-end:auto;transform:none;width:var(--ss-desktop-nav);box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:5px;padding:18px 10px;overflow-y:auto;border:0;border-inline-end:1px solid var(--ss-border,#dce5e1);border-radius:0;box-shadow:none;z-index:20}
+  #app:not([hidden])>.ssNav button{position:relative;display:flex;align-items:center;justify-content:flex-start;gap:12px;flex:0 0 auto;width:100%;min-height:48px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.3;text-align:start;border-radius:9px;margin:0}
+  #app:not([hidden])>.ssNav button span{width:24px;flex:0 0 24px;font-size:23px;line-height:1;text-align:center}
+  #app:not([hidden])>.ssNav button:hover{background:var(--ss-pale,#e5f1ed)}
+  #app:not([hidden])>.ssNav button[aria-current=page]{color:var(--ss-accent,#087d62);background:var(--ss-pale,#e5f1ed);box-shadow:inset 3px 0 var(--ss-accent,#087d62)}
+  html[dir=rtl] #app:not([hidden])>.ssNav button[aria-current=page]{box-shadow:inset -3px 0 var(--ss-accent,#087d62)}
+  #app:not([hidden])>.ssNav button[data-tab="5"][data-attention]:not([data-attention=""])::after{inset-block-start:50%;inset-inline-end:7px;transform:translateY(-50%);font-size:11px;line-height:20px;min-width:20px;padding:0 4px;border-radius:12px}
+  #app:not([hidden])>.ssNav button[data-tab="5"][data-attention]:not([data-attention=""]){padding-inline-end:29px}
+  body.ssDark #app:not([hidden])>.ssNav button:hover,body.ssDark #app:not([hidden])>.ssNav button[aria-current=page]{background:#29443e!important;color:#bcebdd!important}
+  #app>.ssFab{inset-inline-end:var(--ss-desktop-gutter);bottom:24px}
+  #app>section{min-width:0;box-sizing:border-box;border-radius:13px;padding:20px!important;margin:0 0 14px;box-shadow:0 2px 10px #173d3307}
+  #app>section.ssCompactNav{padding:10px!important}
+  #app>section h2{font-size:24px!important;letter-spacing:-.4px;line-height:1.25}
+  #app>section summary:not(.task-register-row){font-size:14px}
+  #app>section .balanceRow{font-size:14px}
+  #app #groupPanel.ssDenseGroup{padding:20px!important}
+  #app #groupPanel.ssDenseGroup .ssFinanceOverview{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  #app #groupPanel.ssDenseGroup .ssFinanceOverview>.metric:first-child{grid-column:auto;border-bottom:0!important}
+  #app #groupPanel.ssDenseGroup .ssFinanceOverview>.metric{padding:12px!important;font-size:14px!important;background:var(--ss-pale,#e5f1ed)!important}
+  body.ssDark #app #groupPanel.ssDenseGroup .ssFinanceOverview>.metric{background:#28443e!important}
+  #app #groupPanel.ssDenseGroup .ssFinanceOverview>.metric strong{font-size:21px!important}
+  #app #groupPanel.ssDenseGroup .compactGroupActions button{font-size:13px!important}
+  #app .ssFriendsCompact #ssFriends{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px 16px!important}
+  #app .ssFriendsCompact button.ssFriend{padding:10px!important;min-height:64px;font-size:15px!important;border:1px solid var(--ss-border,#dce5e1)!important;border-radius:9px!important}
+  #app .ssFriendsCompact .ssBalance{font-size:13px!important}
+  #app .ssFriendsCompact #ssOverall{font-size:15px!important;margin:6px 0!important}
+  #app .ssFriendsCompact #ssFriendSearch,#app .ssActivityCompact input[type=search]{max-width:560px}
+  #app .ssActivityCompact .ssActivityBody strong{font-size:15px;line-height:1.4}
+  #app .ssActivityCompact .ssActivityBody small,#app .ssActivityCompact .ssActivityAmount{font-size:13px}
+  #app .ssActivityCompact #allActivityRows>.ssActivityRow{padding:10px 4px!important}
+  #app .ssActivityCompact .ssActivityIcon{width:32px;height:32px;font-size:18px}
+  #app .ssAccountCompact button.ssSettingRow{font-size:15px;min-height:52px;padding-inline:10px}
+  #app .ssAccountCompact .ssSettingsSection h3{font-size:12px}
+  #app .ssPersonalCompact .ssPfFilters{grid-template-columns:120px 210px;gap:12px}
+  #app .ssPersonalCompact .ssPfFilters label{font-size:12px!important}
+  #app .ssCompactFinance .ssFinanceForecast{padding:14px 16px!important;font-size:15px!important}
+  #app .ssCompactFinance .ssFinanceForecast strong{font-size:24px!important}
+  #app .ssCompactFinance .ssFinanceForecast small{font-size:12px!important}
+  #app .ssCompactFinance .ssFinanceTiles.frDashboardGrid{gap:10px!important;grid-template-columns:repeat(5,minmax(0,1fr))!important}
+  #app .ssCompactFinance .ssFinanceTiles.frDashboardGrid>.metric,#app .ssCompactFinance .ssFinanceTiles.frDashboardGrid>.frDashboardTile{padding:11px 12px!important;min-height:76px!important;font-size:13px!important}
+  #app .ssCompactFinance .ssFinanceTiles.frDashboardGrid>.metric strong{font-size:clamp(17px,1.2vw,23px)!important}
+  #app .ssCompactFinance .frDashboardTile small{font-size:11px}
+  #app .ssCompactFinance details>summary{font-size:15px!important;padding:10px 2px!important}
+  #app .ssCompactFinance .ssPfActions button{font-size:14px;min-height:42px}
+  /* Full-width task control centre: column headings remain visible while scrolling. */
+  body[data-ss-tab="5"] #ssTasks{padding:22px!important}
+  body[data-ss-tab="5"] #ssTasks .task-head h2{font-size:26px!important}
+  body[data-ss-tab="5"] #ssTasks .task-head-actions{gap:9px}
+  body[data-ss-tab="5"] #ssTasks .task-head-actions button{font-size:14px;padding:10px 16px;min-height:42px}
+  body[data-ss-tab="5"] #ssTasks .task-date{font-size:13px;margin:5px 0 15px}
+  body[data-ss-tab="5"] #ssTasks .task-metrics{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+  body[data-ss-tab="5"] #ssTasks .task-metric{padding:12px 14px;min-height:78px;font-size:13px;gap:3px;border-radius:10px}
+  body[data-ss-tab="5"] #ssTasks .task-metric strong{font-size:27px;line-height:1.2}
+  body[data-ss-tab="5"] #ssTasks .task-summary{margin:17px 0 9px}
+  body[data-ss-tab="5"] #ssTasks .task-summary h3{font-size:18px}
+  body[data-ss-tab="5"] #ssTasks .task-count,body[data-ss-tab="5"] #ssTasks .task-scope-note{font-size:13px}
+  body[data-ss-tab="5"] #ssTasks .task-register-tools .task-reset{font-size:12px;padding:6px 12px}
+  body[data-ss-tab="5"] #ssTasks .task-register-head,body[data-ss-tab="5"] #ssTasks .task-register-row{grid-template-columns:minmax(0,3fr) minmax(0,1.05fr) minmax(0,.75fr) minmax(0,1.15fr) minmax(0,1.35fr) 20px;gap:14px;padding-inline:16px}
+  body[data-ss-tab="5"] #ssTasks .task-register-head{position:sticky;top:var(--ss-desktop-header);z-index:4;min-height:44px;box-shadow:0 2px 4px #00000008}
+  body[data-ss-tab="5"] #ssTasks .task-column-filter>summary{font-size:13px;min-height:44px;box-sizing:border-box;padding:8px 2px}
+  body[data-ss-tab="5"] #ssTasks .task-register-row{min-height:53px;padding-block:9px;font-size:14px;box-sizing:border-box}
+  body[data-ss-tab="5"] #ssTasks details.task-card:nth-child(even):not([open])>.task-register-row:not(:hover){background:rgba(120,150,140,.055)}
+  body[data-ss-tab="5"] #ssTasks .task-name strong{font-size:15px;line-height:1.4}
+  body[data-ss-tab="5"] #ssTasks .task-subtitle{font-size:12px;white-space:normal;overflow-wrap:anywhere;margin-top:2px}
+  body[data-ss-tab="5"] #ssTasks .task-chip{font-size:12px;padding:4px 9px;border-radius:6px}
+  body[data-ss-tab="5"] #ssTasks .task-owner,body[data-ss-tab="5"] #ssTasks .task-dates{font-size:13px;line-height:1.4}
+  body[data-ss-tab="5"] #ssTasks .task-follow{font-size:12px}
+  body[data-ss-tab="5"] #ssTasks .task-column-menu{width:min(300px,32vw);padding:13px;max-height:calc(100dvh - var(--ss-desktop-header) - 58px);overflow:auto}
+  body[data-ss-tab="5"] #ssTasks .task-column-menu label{font-size:13px}
+  body[data-ss-tab="5"] #ssTasks .task-column-menu select,body[data-ss-tab="5"] #ssTasks .task-column-menu input{font-size:14px}
+  body[data-ss-tab="5"] #ssTasks .task-expanded{padding:16px 18px}
+  body[data-ss-tab="5"] #ssTasks .task-expanded .task-meta,body[data-ss-tab="5"] #ssTasks .task-expanded .task-history{font-size:13px;line-height:1.65}
+  body[data-ss-tab="5"] #ssTasks .task-expanded .task-next{font-size:14px;line-height:1.6}
+  body[data-ss-tab="5"] #ssTasks .task-inline-status{font-size:14px}
+  body[data-ss-tab="5"] #ssTasks .task-actions{justify-content:flex-start;gap:8px}
+  body[data-ss-tab="5"] #ssTasks .task-actions button{flex:0 1 auto;min-width:116px;font-size:13px;padding-inline:16px}
+  body[data-ss-tab="5"] #ssTasks .task-editor{padding:18px;scroll-margin-top:8px}
+  body[data-ss-tab="5"] #ssTasks .task-formgrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px}
+  body[data-ss-tab="5"] #ssTasks .task-formgrid textarea{min-height:80px}
+  body[data-ss-tab="5"] #ssTasks .task-formgrid input,body[data-ss-tab="5"] #ssTasks .task-formgrid select{min-height:40px}
+  body[data-ss-tab="5"] #ssTasks .task-storage{font-size:13px}
+  body[data-ss-tab="5"] #ssTasks .task-storage p{line-height:1.55}
+}
+@media screen and (min-width:1024px) and (max-width:1199px){
+  body[data-ss-tab="5"] #ssTasks{padding:15px!important}
+  body[data-ss-tab="5"] #ssTasks .task-register-head,body[data-ss-tab="5"] #ssTasks .task-register-row{gap:8px;padding-inline:10px}
+  body[data-ss-tab="5"] #ssTasks .task-metric{padding:10px 8px;font-size:12px}
+  body[data-ss-tab="5"] #ssTasks .task-chip{padding:4px 6px}
+  #app .ssCompactFinance .ssFinanceTiles.frDashboardGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
