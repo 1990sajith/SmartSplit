@@ -28,7 +28,7 @@ export const taskOwnerParts=t=>[...new Set(String(t.owner||'').split(/[,;/]/).ma
 const nextDays=(day,n)=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);return dayKey(d);};
 export function filterTaskScope(rows,filters={},day=dayKey()){
  const {owner='',project='',category='',priority='',due='',follow='',from='',to='',search=''}=filters;
- const term=fold(search),end=nextDays(day,7);
+ const terms=fold(search).split(/\s+/).filter(Boolean),end=nextDays(day,7);
  return rows.filter(t=>{
   if(owner){const parts=taskOwnerParts(t);if(owner==='missing'?parts.length:!parts.some(p=>valueKey(p)===owner))return false;}
   if(project&&valueKey(t.project)!==project)return false;
@@ -44,7 +44,7 @@ export function filterTaskScope(rows,filters={},day=dayKey()){
   if(follow==='missing'&&t.follow)return false;
   if(from&&(!t.due||t.due<from))return false;
   if(to&&(!t.due||t.due>to))return false;
-  if(term&&!fold([t.title,t.project,t.owner,t.reference,t.details,t.next,t.category,...(t.history||[]).map(x=>x.message),...(t.checklist||[]).map(x=>x.text)].join(' ')).includes(term))return false;
+  if(terms.length){const haystack=fold([t.title,t.project,t.owner,t.reference,t.details,t.next,t.category,t.status,t.priority,t.start,t.due,t.follow,t.time,...(t.history||[]).map(x=>x.message),...(t.checklist||[]).map(x=>x.text)].join(' '));if(!terms.every(term=>haystack.includes(term)))return false;}
   return true;
  });
 }
@@ -216,6 +216,18 @@ body.ssDark #ssTasks .task-column-filter[open]>summary{background:#192b26}
  #ssTasks .task-column-filter[data-column=status] .task-column-menu,#ssTasks .task-column-end .task-column-menu{left:50%;right:auto;transform:translateX(-50%);width:min(245px,72vw)}
 }
 
+/* Visible quick search is part of the task register, not a hidden column menu. */
+#ssTasks .task-summary .task-searchbox{position:relative;display:flex;align-items:center;flex:1 1 260px;max-width:520px;min-width:150px;margin-inline-end:auto;gap:0}
+#ssTasks .task-searchbox input{box-sizing:border-box;width:100%;min-width:0;min-height:40px;margin:0;padding:8px 38px 8px 36px;padding-inline-start:36px;padding-inline-end:38px;border:1px solid var(--ss-border,#cbd9d3);border-radius:9px;font-size:14px;line-height:1.3}
+#ssTasks .task-searchbox input::-webkit-search-cancel-button{-webkit-appearance:none}
+#ssTasks .task-searchbox .task-search-icon{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-58%);width:12px;height:12px;border:1.8px solid currentColor;border-radius:50%;opacity:.65;pointer-events:none;box-sizing:border-box}
+#ssTasks .task-searchbox .task-search-icon::after{content:'';position:absolute;width:6px;height:1.8px;background:currentColor;transform:rotate(45deg);transform-origin:left center;left:8px;top:8px;border-radius:1px}
+#ssTasks .task-searchbox button.task-search-clear{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:32px;height:32px;min-height:32px;margin:0;padding:0;color:inherit;background:transparent;border:0;font-size:21px;font-weight:500;border-radius:6px}
+#ssTasks .task-searchbox button.task-search-clear:hover{background:var(--ss-pale,#e7f4ef)}
+body.ssDark #ssTasks .task-searchbox button.task-search-clear:hover{background:#29443e}
+#ssTasks .task-searchbox button.task-search-clear[hidden]{display:none!important}
+@container(max-width:740px){#ssTasks .task-summary .task-searchbox{order:3;flex:1 1 100%;max-width:none;margin:3px 0 2px}#ssTasks .task-searchbox input{font-size:16px;min-height:44px}}
+
 `;
 export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  root.id='ssTasks';root.hidden=true;
@@ -235,13 +247,13 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  <label class="wide">Update / follow-up note<textarea name="note" maxlength="1200" placeholder="Record today's progress or response"></textarea></label>
  </div><div class="task-actions"><button type="submit">Save task</button><button type="button" class="task-secondary" data-act="cancel">Cancel</button></div></form>
  <div class="task-status" role="status" aria-live="polite"></div>
- <div class="task-summary"><h3>Open tasks</h3><div class="task-register-tools"><small class="task-count"></small><button type="button" class="task-secondary task-reset" data-act="reset-filters">Clear filters</button></div></div>
+ <div class="task-summary"><h3>Open tasks</h3><div class="task-searchbox"><span class="task-search-icon" aria-hidden="true"></span><input type="search" class="task-search-input" aria-label="Search tasks, people, references and notes" placeholder="Search tasks, people, references or notes…" autocomplete="off"><button type="button" class="task-search-clear" aria-label="Clear search" title="Clear search" hidden>×</button></div><div class="task-register-tools"><small class="task-count" aria-live="polite"></small><button type="button" class="task-secondary task-reset" data-act="reset-filters">Clear filters</button></div></div>
  <small class="task-scope-note" aria-live="polite" hidden></small>
  <div class="task-register-shell">
  <div class="task-register-head" aria-label="Task list column filters">
   <details class="task-column-filter" data-column="task">
    <summary>Task / project <span class="task-filter-arrow" aria-hidden="true">▾</span></summary>
-   <div class="task-column-menu"><label>Search<input type="search" aria-label="Search tasks" placeholder="Search tasks, projects, people…"></label><label>Project<select aria-label="Filter by project" class="task-project-filter"><option value="">All projects</option></select></label><label>Category<select aria-label="Filter category" class="task-category-filter"><option value="">All categories</option></select></label><button type="button" class="task-secondary task-column-done">Done</button></div>
+   <div class="task-column-menu"><label>Project<select aria-label="Filter by project" class="task-project-filter"><option value="">All projects</option></select></label><label>Category<select aria-label="Filter category" class="task-category-filter"><option value="">All categories</option></select></label><button type="button" class="task-secondary task-column-done">Done</button></div>
   </details>
   <details class="task-column-filter" data-column="status">
    <summary>Status <span class="task-filter-arrow" aria-hidden="true">▾</span></summary>
@@ -265,7 +277,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   <span aria-hidden="true"></span>
  </div><div class="task-list"></div></div>
  <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks are saved on this device for your signed-in account. Optional Google Sheets monitoring copies tasks to your Google Drive; it does not sync edits back. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><div class="task-sheets"></div><input type="file" accept=".json,application/json" hidden></details>`;
- const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('[type=search]'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input'),ownerFilter=q('.task-owner-filter'),projectFilter=q('.task-project-filter'),categoryFilter=q('.task-category-filter'),dueFilter=q('.task-due-filter'),followFilter=q('.task-follow-filter'),fromFilter=q('.task-due-from'),toFilter=q('.task-due-to');dayInput.value=dayKey();
+ const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('.task-search-input'),clearSearch=q('.task-search-clear'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input'),ownerFilter=q('.task-owner-filter'),projectFilter=q('.task-project-filter'),categoryFilter=q('.task-category-filter'),dueFilter=q('.task-due-filter'),followFilter=q('.task-follow-filter'),fromFilter=q('.task-due-from'),toFilter=q('.task-due-to');dayInput.value=dayKey();
  const fill=(select,values)=>values.forEach(v=>select.add(new Option(v,v)));
  fill(fields.category,categories);fill(categoryFilter,categories);fill(fields.priority,priorities);fill(fields.status,statuses);fill(priority,priorities);
  for(const [value,label] of Object.entries(labels))filter.add(new Option(label,value));filter.value='pending';
@@ -328,7 +340,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   const day=dayKey();updateScopeOptions();const scope=currentScope(),scoped=filterTaskScope(rows,scope,day),stats=taskStats(scoped,day),globalStats=taskStats(rows,day);
   onCounts({...globalStats,attention:rows.filter(t=>taskFilters.overdue(t,day)||taskFilters.follow(t,day)).length});q('.task-day').hidden=filter.value!=='day';
   const applied=scopeControls.filter(c=>c.value.trim()).length,summaryNote=q('.task-scope-note');
-  const activeColumns={task:!!(search.value.trim()||projectFilter.value||categoryFilter.value),status:filter.value!=='pending',priority:!!priority.value,owner:!!ownerFilter.value,dates:!!(dueFilter.value||followFilter.value||fromFilter.value||toFilter.value||sort.value!=='due')};
+  clearSearch.hidden=!search.value;const activeColumns={task:!!(projectFilter.value||categoryFilter.value),status:filter.value!=='pending',priority:!!priority.value,owner:!!ownerFilter.value,dates:!!(dueFilter.value||followFilter.value||fromFilter.value||toFilter.value||sort.value!=='due')};
   for(const d of columnFilters){d.classList.toggle('task-column-active',activeColumns[d.dataset.column]);const label=d.querySelector('summary');label.title=activeColumns[d.dataset.column]?'Filter active — click to change':'Click to filter';}
   summaryNote.hidden=!applied;summaryNote.textContent=fromFilter.value&&toFilter.value&&fromFilter.value>toFilter.value?'Due from must be on or before due to.':applied?'Dashboard filtered to '+scoped.length+' of '+rows.length+' tasks.':'';
   q('[data-act=reset-filters]').disabled=!applied&&filter.value==='pending'&&sort.value==='due';
@@ -380,6 +392,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   if(t&&commit(t)){closeEditor();render();const visible=[...list.querySelectorAll('.task-card')].some(n=>n.dataset.id===t.id);msg((old?'Task updated.':'Task added.')+(visible?'':' Saved outside the current filters.'));}
  };
  q('[data-act=new]').onclick=()=>openEditor();q('[data-act=cancel]').onclick=()=>{closeEditor();msg('No changes saved.');};
+ function resetSearch(){search.value='';render();search.focus();}clearSearch.onclick=resetSearch;search.addEventListener('keydown',e=>{if(e.key==='Escape'&&search.value){e.preventDefault();resetSearch();}});
  filter.onchange=sort.onchange=dayInput.onchange=render;for(const c of scopeControls){if(c===search)c.oninput=render;else c.onchange=render;}
  function download(content,name,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
  q('[data-act=excel]').onclick=async()=>{
