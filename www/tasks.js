@@ -41,6 +41,7 @@ const stylesheet=`
 #ssTasks h2{margin:0;font-size:21px}#ssTasks h3{margin:10px 0 5px}
 #ssTasks .task-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #ssTasks .task-head button{width:auto;white-space:nowrap;margin:0}
+#ssTasks .task-head-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end} @container (max-width:420px){#ssTasks .task-head{align-items:flex-start;flex-direction:column}#ssTasks .task-head-actions{width:100%;justify-content:flex-start}#ssTasks .task-head-actions button{flex:1}}
 #ssTasks .task-date{font-size:12px;opacity:.75;display:block;margin:3px 0 12px}
 #ssTasks .task-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
 #ssTasks .task-metric{background:var(--ss-pale,#e7f4ef);color:var(--ss-accent,#087d62);border:1px solid transparent;border-radius:12px;display:flex;flex-direction:column;align-items:start;font-size:11px;padding:9px;margin:0;text-align:start;line-height:1.35}
@@ -145,7 +146,7 @@ body.ssDark #ssTasks .task-dates .warn{color:#f8d28b}
 export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  root.id='ssTasks';root.hidden=true;
  const style=el('style');style.textContent=stylesheet;document.head.append(style);
- root.innerHTML=`<div class="task-head"><h2>Tasks &amp; follow-ups</h2><button type="button" data-act="new">+ Add task</button></div>
+ root.innerHTML=`<div class="task-head"><h2>Tasks &amp; follow-ups</h2><div class="task-head-actions"><button type="button" class="task-secondary" data-act="excel">↓ Excel report</button><button type="button" data-act="new">+ Add task</button></div></div>
  <small class="task-date"></small><div class="task-metrics" aria-label="Task dashboard"></div>
  <form class="task-editor" hidden><h3 class="task-form-title">Add task</h3><div class="task-formgrid">
  <label class="wide">Task title *<input name="title" required maxlength="160" placeholder="e.g. Follow up shop drawing approval"></label>
@@ -251,6 +252,11 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  q('[data-act=new]').onclick=()=>openEditor();q('[data-act=cancel]').onclick=()=>{closeEditor();msg('No changes saved.');};
  filter.onchange=priority.onchange=sort.onchange=search.oninput=dayInput.onchange=render;
  function download(content,name,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+ q('[data-act=excel]').onclick=async()=>{
+  if(!uid||!storageReady){msg('Task storage is unavailable.',true);return;}
+  const account=uid,b=q('[data-act=excel]');b.disabled=true;msg('Preparing Excel report…');
+  try{const {createTaskWorkbook}=await import('./report-export.js?v=85018');if(uid!==account)throw Error('Your account changed. Please try again.');const today=dayKey();download(createTaskWorkbook(rows,today),'SmartSplit_Task_Report_'+today+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');msg('Excel report exported.');}catch(e){msg(e.message||'Could not export report.',true);}finally{b.disabled=false;}
+ };
  q('[data-act=csv]').onclick=()=>{if(uid&&storageReady)download(taskCSV(rows),'SmartSplit_Tasks_'+dayKey()+'.csv','text/csv;charset=utf-8');};
  q('[data-act=backup]').onclick=()=>{if(uid&&storageReady)download(JSON.stringify({format:'SmartSplitTasks',version:1,tasks:rows},null,2),'SmartSplit_Tasks_Backup_'+dayKey()+'.json','application/json');};
  q('[data-act=restore]').onclick=()=>{if(uid&&storageReady)file.click();};
