@@ -1,5 +1,5 @@
 import {mountTaskSheets} from './task-sheets.js?v=85020';
-/* Private, device-local work planner. No task data is sent to finance or group storage. */
+/* Private account task planner, with durable local cache and owner-only cloud sync. */
 const statuses=['To do','In progress','Waiting','Completed','Cancelled'];
 const priorities=['Urgent','High','Normal','Low'];
 const categories=['Work','Personal','Study','Meeting','Other'];
@@ -57,6 +57,7 @@ function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className
 function button(label,cls='',fn){const b=el('button',cls,label);b.type='button';b.onclick=fn;return b;}
 const now=()=>new Date().toISOString();
 const uidKey=uid=>'ssTasks:v1:'+uid;
+const syncKey=uid=>'ssTasks:v2:'+uid;
 const newId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const labels={today:'Today',overdue:'Overdue',follow:'Follow-up due',pending:'Open tasks',waiting:'Waiting',completed:'Completed',all:'All tasks',upcoming:'Upcoming',cancelled:'Cancelled',todo:'To do',progress:'In progress',day:'Selected date'};
 const fmt=d=>d?new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'Not set';
@@ -229,11 +230,11 @@ body.ssDark #ssTasks .task-searchbox button.task-search-clear:hover{background:#
 @container(max-width:740px){#ssTasks .task-summary .task-searchbox{order:3;flex:1 1 100%;max-width:none;margin:3px 0 2px}#ssTasks .task-searchbox input{font-size:16px;min-height:44px}}
 
 `;
-export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
+export function mountTasks(root,{subscribe,verified,connectCloud,onCounts=()=>{}}){
  root.id='ssTasks';root.hidden=true;
  const style=el('style');style.textContent=stylesheet;document.head.append(style);
  root.innerHTML=`<div class="task-head"><h2>Tasks &amp; follow-ups</h2><div class="task-head-actions"><button type="button" class="task-secondary" data-act="excel">↓ Excel report</button><button type="button" data-act="new">+ Add task</button></div></div>
- <small class="task-date"></small><div class="task-metrics" aria-label="Task dashboard"></div>
+ <small class="task-date"></small><small class="task-sync" role="status" aria-live="polite"></small><div class="task-metrics" aria-label="Task dashboard"></div>
  <form class="task-editor" hidden><h3 class="task-form-title">Add task</h3><div class="task-formgrid">
  <label class="wide">Task title *<input name="title" required maxlength="160" placeholder="e.g. Follow up shop drawing approval"></label>
  <label>Project / area<input name="project" maxlength="120" placeholder="Project name"></label><label>Category<select name="category"></select></label>
@@ -276,24 +277,97 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   </details>
   <span aria-hidden="true"></span>
  </div><div class="task-list"></div></div>
- <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks are saved on this device for your signed-in account. Optional Google Sheets monitoring copies tasks to your Google Drive; it does not sync edits back. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><div class="task-sheets"></div><input type="file" accept=".json,application/json" hidden></details>`;
+ <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks sync privately between devices signed in to the same account when cloud access is available. Unsynced changes stay on this device. Existing device tasks are imported without replacing existing cloud tasks. Optional Google Sheets monitoring is a separate export. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><div class="task-sheets"></div><input type="file" accept=".json,application/json" hidden></details>`;
  const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('.task-search-input'),clearSearch=q('.task-search-clear'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input'),ownerFilter=q('.task-owner-filter'),projectFilter=q('.task-project-filter'),categoryFilter=q('.task-category-filter'),dueFilter=q('.task-due-filter'),followFilter=q('.task-follow-filter'),fromFilter=q('.task-due-from'),toFilter=q('.task-due-to');dayInput.value=dayKey();
  const fill=(select,values)=>values.forEach(v=>select.add(new Option(v,v)));
  fill(fields.category,categories);fill(categoryFilter,categories);fill(fields.priority,priorities);fill(fields.status,statuses);fill(priority,priorities);
  for(const [value,label] of Object.entries(labels))filter.add(new Option(label,value));filter.value='pending';
- let uid=null,rows=[],editing=null,storageReady=false;
+ let uid=null,rows=[],editing=null,storageReady=false,pending=[],remote=new Map(),cloudSession=null,cloudStop=null,cloudReady=false,flushing=false,connecting=false,session=0,cloudLabel='Connecting…',editVersion=null;
+ const syncLabel=(s)=>{cloudLabel=s;q('.task-sync').textContent=s;};
+ const recordId=id=>'t_'+encodeURIComponent(id);
+ const entry=(id,task,seed=false)=>({id,task,seed,token:newId()});
  const googleSheet=mountTaskSheets(q('.task-sheets'),{getTasks:()=>rows,canSync:()=>!!uid&&storageReady});
  const msg=(s,error=false)=>{status.textContent=s;status.dataset.error=String(error);};
+ function persist(next,queue){
+  if(!uid)return false;
+  try{localStorage.setItem(syncKey(uid),JSON.stringify({rows:next,pending:queue}));rows=next;pending=queue;return true;}
+  catch{msg('Could not save — device storage may be full or disabled. Export a backup.',true);return false;}
+ }
  function read(){
   if(!uid)return false;
-  try{const raw=localStorage.getItem(uidKey(uid));const parsed=raw?JSON.parse(raw):[];if(!Array.isArray(parsed)||parsed.length>maxTasks||parsed.some(x=>!normalizeTask(x)))throw Error('Invalid saved tasks');rows=parsed.map(normalizeTask);storageReady=true;return true;}
-  catch{storageReady=false;msg('Saved tasks cannot be read. Your stored data has not been overwritten.',true);return false;}
+  try{
+   const saved=localStorage.getItem(syncKey(uid));
+   const state=saved?JSON.parse(saved):null;
+   const parsed=state?state.rows:JSON.parse(localStorage.getItem(uidKey(uid))||'[]');
+   if(!Array.isArray(parsed)||parsed.some(x=>!normalizeTask(x)))throw Error('Invalid saved tasks');
+   const next=parsed.map(normalizeTask);
+   const queue=state?state.pending:next.map(t=>entry(t.id,t,true));
+   if(!Array.isArray(queue)||queue.some(x=>!x||typeof x.id!=='string'||typeof x.token!=='string'||(x.task!==null&&(!normalizeTask(x.task)||x.task.id!==x.id))))throw Error('Invalid pending changes');
+   rows=next;pending=queue;
+   storageReady=true;
+   if(!saved&&!persist(next,queue))storageReady=false;
+   return storageReady;
+  }catch{storageReady=false;msg('Saved tasks cannot be read. Your stored data has not been overwritten.',true);return false;}
+ }
+ function merged(queue=pending){
+  const m=new Map(remote);
+  for(const p of queue){if(p.seed&&m.has(p.id))continue;m.set(p.id,p.task);}
+  return [...m.values()].filter(Boolean);
+ }
+ function applyRemote(){
+  if(!storageReady||!cloudReady)return;
+  const next=merged();
+  if(JSON.stringify(next)!==JSON.stringify(rows)){
+   if(persist(next,pending)){render();googleSheet.changed();}
+  }
+ }
+ async function flush(){
+  if(!uid||!cloudReady||!cloudSession||!storageReady||flushing||!navigator.onLine)return;
+  const run=session,api=cloudSession;flushing=true;
+  try{
+   while(run===session&&pending.length&&navigator.onLine){
+    const p=pending[0],data={id:p.id,deleted:p.task===null,payload:p.task===null?'':JSON.stringify(p.task),token:p.token};
+    syncLabel('Syncing · '+pending.length+' pending');
+    const committed=await api.write(recordId(p.id),data,p.seed);
+    if(run!==session)return;
+    if(committed&&committed.id===p.id){
+     if(committed.deleted)remote.set(p.id,null);
+     else{const t=normalizeTask(JSON.parse(committed.payload));if(!t||t.id!==p.id)throw Error('Invalid cloud task');remote.set(p.id,t);}
+    }
+    const queue=pending.filter(x=>x.token!==p.token);
+    if(!persist(merged(queue),queue)){syncLabel('Local backup unavailable · export your tasks');return;}
+    render();googleSheet.changed();
+   }
+   if(run===session)syncLabel(pending.length?'Offline · '+pending.length+' pending':'Synced across your devices');
+  }catch(e){if(run===session)syncLabel('Cloud sync unavailable · '+pending.length+' pending · saved on this device');}
+  finally{if(run===session)flushing=false;}
+ }
+ async function startCloud(){
+  if(!uid||!storageReady||!connectCloud||cloudSession||connecting)return;
+  const run=session,account=uid;connecting=true;
+  syncLabel('Connecting to private task sync…');
+  try{
+   const api=await connectCloud(account);if(run!==session)return;
+   cloudSession=api;
+   cloudStop=api.watch(snapshot=>{
+    if(run!==session||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+    try{
+     const m=new Map();
+     for(const d of snapshot.docs){const v=d.data();if(typeof v.id!=='string'||d.id!==recordId(v.id))throw Error('Invalid cloud task ID');if(v.deleted===true)m.set(v.id,null);else{const t=normalizeTask(JSON.parse(v.payload));if(!t||t.id!==v.id)throw Error('Invalid cloud task');m.set(v.id,t);}}
+     remote=m;cloudReady=true;applyRemote();
+     syncLabel(pending.length?'Syncing · '+pending.length+' pending':'Synced across your devices');void flush();
+    }catch{syncLabel('Cloud data could not be read · local tasks retained');}
+   },()=>{if(run!==session)return;cloudReady=false;cloudSession=null;cloudStop=null;syncLabel('Cloud sync unavailable · tasks saved on this device');});
+  }catch{if(run===session){cloudSession=null;syncLabel('Cloud sync unavailable · tasks saved on this device');}}finally{if(run===session)connecting=false;}
  }
  function save(next){
   if(!uid||!storageReady){msg('Task storage is unavailable. Sign in or reload and try again.',true);return false;}
-  if(next.length>maxTasks){msg('Task limit reached. Export and remove older tasks first.',true);return false;}
-  try{localStorage.setItem(uidKey(uid),JSON.stringify(next));rows=next;render();googleSheet.changed();return true;}
-  catch{msg('Could not save — device storage may be full or disabled. Export a backup.',true);return false;}
+  if(next.length>maxTasks&&next.length>rows.length){msg('Task limit reached. Export and remove older tasks first.',true);return false;}
+  const before=new Map(rows.map(t=>[t.id,t])),after=new Map(next.map(t=>[t.id,t])),queue=new Map(pending.map(p=>[p.id,p]));
+  for(const [id,t] of after)if(JSON.stringify(before.get(id))!==JSON.stringify(t))queue.set(id,entry(id,t));
+  for(const id of before.keys())if(!after.has(id))queue.set(id,entry(id,null));
+  if(!persist(next,[...queue.values()]))return false;
+  render();googleSheet.changed();syncLabel('Saved on this device · '+pending.length+' pending');void flush();return true;
  }
  function commit(t){return save(rows.some(x=>x.id===t.id)?rows.map(x=>x.id===t.id?t:x):[t,...rows]);}
  const scopeControls=[ownerFilter,projectFilter,categoryFilter,priority,dueFilter,followFilter,fromFilter,toFilter,search];
@@ -323,10 +397,10 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  for(const k of ['today','overdue','follow','pending','waiting','completed']){
   const b=button('', 'task-metric',()=>setFilter(k));b.dataset.filter=k;b.append(el('span','',labels[k]),el('strong','','0'));metrics.append(b);
  }
- function closeEditor(){editing=null;form.hidden=true;form.reset();}
+ function closeEditor(){editing=null;editVersion=null;form.hidden=true;form.reset();}
  function openEditor(t){
   if(!uid||!storageReady){msg('Task storage is unavailable.',true);return;}
-  editing=t?.id||null;form.reset();q('.task-form-title').textContent=t?'Edit task':'Add task';
+  editing=t?.id||null;editVersion=t?JSON.stringify(t):null;form.reset();q('.task-form-title').textContent=t?'Edit task':'Add task';
   for(const k of ['title','project','category','owner','reference','priority','status','start','due','time','follow','details','next'])fields[k].value=t?.[k]??({category:'Work',priority:'Normal',status:'To do',start:dayKey(),due:dayKey()}[k]||'');
   fields.checklist.value=t?.checklist.map(x=>x.text).join('\n')||'';form.hidden=false;form.scrollIntoView({block:'start',behavior:'smooth'});fields.title.focus({preventScroll:true});
  }
@@ -344,7 +418,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   for(const d of columnFilters){d.classList.toggle('task-column-active',activeColumns[d.dataset.column]);const label=d.querySelector('summary');label.title=activeColumns[d.dataset.column]?'Filter active — click to change':'Click to filter';}
   summaryNote.hidden=!applied;summaryNote.textContent=fromFilter.value&&toFilter.value&&fromFilter.value>toFilter.value?'Due from must be on or before due to.':applied?'Dashboard filtered to '+scoped.length+' of '+rows.length+' tasks.':'';
   q('[data-act=reset-filters]').disabled=!applied&&filter.value==='pending'&&sort.value==='due';
-  q('.task-date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · Private on this device';
+  q('.task-date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · Private to your account';
   for(const b of metrics.children){b.querySelector('strong').textContent=stats[b.dataset.filter];b.setAttribute('aria-pressed',String(filter.value===b.dataset.filter));}
   const visible=scoped.filter(t=>taskFilters[filter.value](t,filter.value==='day'?(dayInput.value||day):day));
   visible.sort((a,b)=>sort.value==='owner'?String(a.owner||'').localeCompare(String(b.owner||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='project'?String(a.project||'').localeCompare(String(b.project||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='follow'?(a.follow||'9999').localeCompare(b.follow||'9999')||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='status'?statuses.indexOf(a.status)-statuses.indexOf(b.status)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):(a.due||'9999').localeCompare(b.due||'9999')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
@@ -381,7 +455,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  }
  form.onsubmit=e=>{
   e.preventDefault();if(!uid||!storageReady)return;
-  const old=editing?rows.find(x=>x.id===editing):null;if(editing&&!old){msg('Task no longer exists.',true);return;}
+  const old=editing?rows.find(x=>x.id===editing):null;if(editing&&!old){msg('Task no longer exists.',true);return;}if(old&&editVersion!==JSON.stringify(old)&&!confirm('This task changed on another device while you were editing. Save your current changes over the newer version?'))return;
   const data=Object.fromEntries(new FormData(form));if(!data.title.trim()){msg('Enter a task title.',true);return;}
   if(data.start&&data.due&&data.due<data.start){msg('Due date must be on or after the task date.',true);return;}
   if(data.time&&!data.due){msg('Select a due date for the due time.',true);return;}
@@ -413,9 +487,12 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
    if(save([...existing.values()]))msg(count+' tasks restored.');
   }catch(e){msg(e.message||'Could not restore backup.',true);}
  };
- subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;uid=next;rows=[];storageReady=false;closeEditor();msg('');resetScope();closeColumnFilters();if(uid)read();googleSheet.account(uid);render();});
- window.addEventListener('storage',e=>{if(uid&&e.key===uidKey(uid)){closeEditor();if(read()){render();googleSheet.changed();}}});
- function refresh(){if(uid)render();}
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!root.hidden)refresh();});
+ subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;++session;cloudStop?.();cloudStop=null;cloudSession=null;cloudReady=false;flushing=false;connecting=false;remote=new Map();pending=[];uid=next;rows=[];storageReady=false;closeEditor();msg('');resetScope();closeColumnFilters();syncLabel(uid?'Loading tasks…':'');if(uid)read();googleSheet.account(uid);render();if(uid)void startCloud();});
+ window.addEventListener('storage',e=>{if(uid&&e.key===syncKey(uid)&&e.newValue){if(read()){render();googleSheet.changed();void flush();}}});
+ function refresh(){if(uid){render();if(!cloudSession)void startCloud();else void flush();}}
+ window.addEventListener('online',refresh);
+ window.addEventListener('offline',()=>{if(uid)syncLabel('Offline · changes stay on this device');});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+ setInterval(()=>{if(uid&&!document.hidden){if(!cloudSession)void startCloud();else void flush();}},30000);
  return {refresh};
 }

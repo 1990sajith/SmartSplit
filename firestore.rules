@@ -72,6 +72,20 @@ match /supportRequests/{id} { allow read: if verified() && resource.data.uid==me
 match /ratings/{uid} { allow read: if verified() && me()==uid; allow create, update: if verified() && me()==uid && request.resource.data.keys().hasOnly(['stars','feedback','updatedAt']) && request.resource.data.stars is int && request.resource.data.stars>=1 && request.resource.data.stars<=5 && request.resource.data.feedback is string && request.resource.data.feedback.size()<=200 && request.resource.data.updatedAt==request.time; }
 match /invites/{i} {allow create: if verified() && request.resource.data.owner==me() && active(request.resource.data.groupId) && member(request.resource.data.groupId) && request.resource.data.used==false; allow get: if verified() && (resource.data.owner==me() || matchesContact(resource.data.email)); allow update: if validInvite(i,resource.data.groupId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used','acceptedBy']) && request.resource.data.used==true && request.resource.data.acceptedBy==me() && me() in getAfter(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.memberIds;}
 
+// Private task documents; tombstones stop old device backups from resurrecting deletions.
+match /personal/{uid}/tasks/{id} {
+ allow read: if verified() && me()==uid;
+ allow create, update: if verified() && me()==uid &&
+ request.resource.data.keys().hasOnly(['id','deleted','payload','token']) &&
+ request.resource.data.keys().hasAll(['id','deleted','payload','token']) &&
+ id.matches('t_.+') && request.resource.data.id is string &&
+ request.resource.data.id.size()>0 && request.resource.data.id.size()<=100 &&
+ request.resource.data.deleted is bool && request.resource.data.payload is string &&
+ request.resource.data.payload.size()<=300000 &&
+ (request.resource.data.deleted ? request.resource.data.payload=='' : request.resource.data.payload.size()>0) &&
+ request.resource.data.token is string && request.resource.data.token.size()>0 && request.resource.data.token.size()<=100;
+ allow delete: if false;
+}
 match /personal/{uid}/reminders/{id} {
 allow read: if verified() && me()==uid;
 allow create: if verified() && me()==uid && request.resource.data.keys().hasOnly(['name','currency','amount','due','remindAt','state']) && request.resource.data.name is string && request.resource.data.name.size()>0 && request.resource.data.name.size()<=200 && request.resource.data.currency in ['SAR','QAR','LKR','USD','EUR','INR','AED'] && request.resource.data.amount is int && request.resource.data.amount>0 && request.resource.data.amount<=100000000 && request.resource.data.due is int && request.resource.data.remindAt is int && request.resource.data.due-request.resource.data.remindAt>=86400000 && request.resource.data.due-request.resource.data.remindAt<=2592000000 && request.resource.data.state=='pending';
