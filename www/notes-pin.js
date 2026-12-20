@@ -10,7 +10,7 @@ const validB64=s=>typeof s==='string'&&s.length%4===0&&/^[A-Za-z0-9+/]*={0,2}$/.
 export function validatePIN(pin){if(!/^[0-9]{6}$/.test(pin))throw Error('Enter exactly 6 digits.');return pin;}
 export function validatePinRecord(r){
  if(!r||r.format!==FORMAT||r.version!==1||!validB64(r.credential)||r.credential.length<4||r.credential.length>2048||!validB64(r.salt)||r.salt.length!==44||!validB64(r.iv)||r.iv.length!==16||!validB64(r.vaultSalt)||r.vaultSalt.length!==24||!validB64(r.wrapped)||r.wrapped.length<24||r.wrapped.length>6000||unpack(r.salt).length!==32||unpack(r.iv).length!==12||unpack(r.vaultSalt).length!==16)throw Error('Invalid device PIN record.');
- return {format:FORMAT,version:1,credential:r.credential,salt:r.salt,iv:r.iv,vaultSalt:r.vaultSalt,wrapped:r.wrapped};
+ return {format:FORMAT,version:1,credential:r.credential,salt:r.salt,iv:r.iv,vaultSalt:r.vaultSalt,wrapped:r.wrapped,generated:r.generated===true};
 }
 export async function pinInput(salt,pin){
  validatePIN(pin);if(!(salt instanceof Uint8Array)||salt.length!==32)throw Error('Invalid device PIN salt.');
@@ -23,11 +23,11 @@ async function wrapKey(prf,salt){
  const base=await crypto.subtle.importKey('raw',prf,'HKDF',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt,info:AAD},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
-export async function wrapMaster(master,prf,salt,credential,vaultSalt,pin){
+export async function wrapMaster(master,prf,salt,credential,vaultSalt,pin,generated=false){
  validatePIN(pin);
  if(typeof master!=='string'||!master.length||master.length>1024)throw Error('Invalid master password.');
  const k=await wrapKey(prf,salt),iv=random(12),payload=ENC.encode(master);
- try{const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:AAD,tagLength:128},k,payload);return validatePinRecord({format:FORMAT,version:1,credential:b64(credential),salt:b64(salt),iv:b64(iv),vaultSalt,wrapped:b64(new Uint8Array(wrapped))});}
+ try{const wrapped=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:AAD,tagLength:128},k,payload);return validatePinRecord({format:FORMAT,version:1,credential:b64(credential),salt:b64(salt),iv:b64(iv),vaultSalt,wrapped:b64(new Uint8Array(wrapped)),generated});}
  finally{payload.fill(0);}
 }
 export async function unwrapMaster(record,prf){
@@ -47,7 +47,7 @@ async function devicePRF(credential,input,signal){
  return new Uint8Array(first);
 }
 export const canUseDevicePIN=()=>typeof PublicKeyCredential!=='undefined'&&!!navigator.credentials?.create&&!!navigator.credentials?.get;
-export async function enrollDevicePIN(master,pin,vaultSalt,signal){
+export async function enrollDevicePIN(master,pin,vaultSalt,signal,generated=false){
  validatePIN(pin);if(!canUseDevicePIN())throw Error('Device authentication is not available in this browser.');
  const salt=random(32),input=await pinInput(salt,pin);
  const registration=await navigator.credentials.create({publicKey:{challenge:random(32),rp:{name:'SmartSplit Secure Notes',id:location.hostname},user:{id:random(32),name:'SmartSplit Secure Notes',displayName:'Secure Notes PIN'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'preferred',userVerification:'required'},attestation:'none',timeout:60000,extensions:{prf:{}}},signal});
@@ -55,7 +55,7 @@ export async function enrollDevicePIN(master,pin,vaultSalt,signal){
  if(registration.getClientExtensionResults()?.prf?.enabled!==true)throw Error('Your device does not support protected PIN encryption. Master-password access is unchanged.');
  const credential=new Uint8Array(registration.rawId);
  const prf=await devicePRF(credential,input,signal);
- try{return await wrapMaster(master,prf,salt,credential,vaultSalt,pin);}finally{prf.fill(0);input.fill(0);}
+ try{return await wrapMaster(master,prf,salt,credential,vaultSalt,pin,generated);}finally{prf.fill(0);input.fill(0);}
 }
 export async function unlockDevicePIN(record,pin,signal){
  const r=validatePinRecord(record);validatePIN(pin);

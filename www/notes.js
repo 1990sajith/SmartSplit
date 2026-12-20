@@ -1,28 +1,33 @@
-import {canUseDevicePIN,validatePIN,validatePinRecord,enrollDevicePIN,unlockDevicePIN} from './notes-pin.js?v=85027';
+import {canUseDevicePIN,validatePIN,validatePinRecord,enrollDevicePIN,unlockDevicePIN} from './notes-pin.js?v=85028';
 import {createVault,unlockVault,encryptNotes,validateEnvelope,validateNotes} from './notes-crypto.js?v=85026';
 const $=id=>document.getElementById(id), SESSION='ssSecureNotesAccount',PREFIX='ssSecureNotes:v1:',IDLE=5*60*1000;
 let account='',storageKey='',pinStorageKey='',pinController=null,raw=null,restoreEnvelope=null,key=null,salt=null,notes=[],editing=null,epoch=0,busy=false,idleTimer=null;
 const setMsg=(message='',error=false)=>{$('message').textContent=message;$('message').dataset.error=String(error);};
 const available=()=>!!key;
 function getStored(){return localStorage.getItem(storageKey);}
-function setBusy(value){busy=value;for(const id of ['access-action','restore','cancel-restore','backup-locked','save-note','delete-note','copy-note','copy-all','backup','new-note','cancel-edit','pin-unlock','use-master','manage-pin','save-pin','remove-pin','close-pin'])$(id).disabled=value;}
+function setBusy(value){busy=value;for(const id of ['access-action','restore','cancel-restore','backup-locked','save-note','delete-note','copy-note','copy-all','backup','new-note','cancel-edit','pin-unlock','use-master','manage-pin','save-pin','remove-pin','close-pin','pin-create','setup-master-instead','use-pin-instead','copy-recovery','done-recovery','reveal-recovery'])$(id).disabled=value;}
 function unavailable(message){$('unavailable-text').textContent=message;$('unavailable').hidden=false;$('locked').hidden=true;$('workspace').hidden=true;$('lock').hidden=true;$('vault-state').textContent='Unavailable';}
 function getPIN(){
  try{if(!raw||!pinStorageKey)return null;const pin=validatePinRecord(JSON.parse(localStorage.getItem(pinStorageKey)));return pin.vaultSalt===validateEnvelope(JSON.parse(raw)).salt?pin:null;}catch{return null;}
 }
-function clearPINSettings(){ $('pin-setup-form').reset();$('pin-settings').hidden=true;$('quick-pin').value='';}
-function showMaster(){ $('pin-access-form').hidden=true;$('access-form').hidden=false;$('quick-pin').value='';$('access-description').textContent='Enter your master password to access your encrypted notes.';$('master').focus(); }
+function closeRecovery(){$('recovery-code').textContent='';$('recovery-panel').hidden=true;}
+function showRecovery(code){$('recovery-code').textContent=code;$('recovery-panel').hidden=false;$('recovery-panel').scrollIntoView({block:'nearest'});}
+function clearPINSettings(){$('pin-setup-form').reset();$('pin-reveal-form').reset();$('pin-create-form').reset();$('pin-settings').hidden=true;$('quick-pin').value='';closeRecovery();}
+function showMaster(){const creating=raw===null&&!restoreEnvelope;$('pin-access-form').hidden=true;$('pin-create-form').hidden=true;$('pin-create-form').reset();$('access-form').hidden=false;$('quick-pin').value='';$('use-pin-instead').hidden=!canUseDevicePIN()||!creating&&!getPIN();$('access-description').textContent=creating?'Choose a strong master password (at least 16 characters) if device PIN protection is unavailable.':'Enter your recovery code or existing master password to access encrypted notes.';$('master').focus();}
+function randomRecovery(){const bytes=crypto.getRandomValues(new Uint8Array(24));try{return 'SSN-'+btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');}finally{bytes.fill(0);}}
 function refreshLocked(){
  $('workspace').hidden=true;$('locked').hidden=false;$('lock').hidden=true;$('vault-state').textContent='Locked';
  const creating=raw===null&&!restoreEnvelope;
  $('access-title').textContent=restoreEnvelope?'Unlock encrypted backup':creating?'Create your secure vault':'Unlock your vault';
- $('access-description').textContent=restoreEnvelope?'Enter the original master password to decrypt and restore this backup.':creating?'Choose a strong master password (at least 16 characters) to encrypt your notes. Use a unique passphrase.':'Enter your master password to access your encrypted notes.';
+ $('access-description').textContent=restoreEnvelope?'Enter the original recovery code or master password to decrypt and restore this backup.':creating?'Choose a strong master password (at least 16 characters) to encrypt your notes. Use a unique passphrase.':'Enter your master password to access your encrypted notes.';
  $('access-action').textContent=restoreEnvelope?'Restore vault':creating?'Create vault':'Unlock';
  $('confirm-row').hidden=!creating;$('confirm-master').required=creating;$('master').minLength=creating?16:1;
  $('restore').hidden=raw!==null||!!restoreEnvelope;$('cancel-restore').hidden=!restoreEnvelope;$('backup-locked').hidden=raw===null;
- const quick=!creating&&!restoreEnvelope&&!!getPIN()&&canUseDevicePIN();
- $('pin-access-form').hidden=!quick;$('access-form').hidden=quick;$('quick-pin').value='';
- if(quick)$('access-description').textContent='Enter your 6-digit PIN and confirm device verification, or use your master password.';
+ const quick=!creating&&!restoreEnvelope&&!!getPIN()&&canUseDevicePIN(),createQuick=creating&&canUseDevicePIN();
+ $('pin-create-form').hidden=!createQuick;$('pin-access-form').hidden=!quick;$('access-form').hidden=quick||createQuick;$('use-pin-instead').hidden=true;$('quick-pin').value='';
+ if(createQuick)$('access-description').textContent='Choose a six-digit PIN and verify your device. An emergency recovery code is generated for you — no long password to create.';
+ else if(quick)$('access-description').textContent='Enter your 6-digit PIN and confirm device verification, or use your recovery code.';
+ else if(!creating)$('access-description').textContent=restoreEnvelope?'Enter the original recovery code or master password to restore your backup.':'Enter your recovery code or existing master password.';
 }
 function concealPassword(){$('note-password').type='password';$('reveal').textContent='Show';$('reveal').setAttribute('aria-pressed','false');}
 function clearEditor(){editing=null;$('note-form').reset();concealPassword();$('credential-fields').open=false;$('editor').hidden=true;$('copy-note').hidden=true;$('delete-note').hidden=true;}
@@ -43,7 +48,7 @@ async function persist(envelope,g,expected){
  const write=()=>{ensureGeneration(g);if(getStored()!==expected)throw Error('Vault changed in another window. Lock and reopen it before saving.');const next=JSON.stringify(validateEnvelope(envelope));localStorage.setItem(storageKey,next);raw=next;};
  if(navigator.locks?.request)await navigator.locks.request(storageKey,{mode:'exclusive'},write);else write();
 }
-function renderButtons(){if(!key)return;const pin=getPIN();$('manage-pin').textContent=pin?'Manage PIN':'Set up 6-digit PIN';$('remove-pin').hidden=!pin;$('copy-all').disabled=busy||notes.length===0;$('new-note').disabled=busy||notes.length>=200;}
+function renderButtons(){if(!key)return;const pin=getPIN();$('manage-pin').textContent=pin?'Manage PIN':'Set up 6-digit PIN';$('remove-pin').hidden=!pin;$('pin-reveal-form').hidden=!pin?.generated;$('copy-all').disabled=busy||notes.length===0;$('new-note').disabled=busy||notes.length>=200;}
 function render(){
  if(!key)return;const query=$('search').value.trim().toLocaleLowerCase(),list=$('note-list');list.replaceChildren();
  const visible=notes.filter(n=>!query||[n.title,n.body,n.username].some(v=>v.toLocaleLowerCase().includes(query))).sort((a,b)=>b.updated.localeCompare(a.updated));
@@ -71,7 +76,7 @@ async function copyNotes(selected,g){
  ensureGeneration(g);await navigator.clipboard.writeText(selected.map(copyText).join('\n\n--------------------\n\n'));ensureGeneration(g);setMsg('Copied. Clear your clipboard and clipboard history after use.');resetIdle();
 }
 function downloadBackup(){
- try{if(!raw)throw Error('No encrypted vault to back up.');const envelope=validateEnvelope(JSON.parse(raw));const url=URL.createObjectURL(new Blob([JSON.stringify(envelope,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='SmartSplit_Secure_Notes_Backup_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);setMsg('Encrypted backup downloaded. You still need your master password.');}
+ try{if(!raw)throw Error('No encrypted vault to back up.');const envelope=validateEnvelope(JSON.parse(raw));const url=URL.createObjectURL(new Blob([JSON.stringify(envelope,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='SmartSplit_Secure_Notes_Backup_'+new Date().toISOString().slice(0,10)+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);setMsg('Encrypted backup downloaded. You still need your emergency recovery code or master password.');}
  catch(e){setMsg(e.message||'Unable to download backup.',true);}
 }
 function initialize(){
@@ -107,8 +112,25 @@ $('cancel-restore').onclick=()=>{restoreEnvelope=null;clearMaster();refreshLocke
 $('restore-file').onchange=()=>{const f=$('restore-file').files?.[0];$('restore-file').value='';if(!f||raw!==null)return;run(async g=>{if(f.size>3500000)throw Error('Encrypted backup is too large.');const parsed=validateEnvelope(JSON.parse(await f.text()));ensureGeneration(g);if(getStored()!==null)throw Error('An existing vault was found; it will not be overwritten.');restoreEnvelope=parsed;refreshLocked();setMsg('Backup selected. Enter its master password to restore.');});};
 for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{if(key)resetIdle();},{passive:true});
 // PIN quick unlock is separate from encrypted backups and never replaces the master password.
-$('use-master').onclick=showMaster;
-$('manage-pin').onclick=()=>{if(!available()||busy)return;$('pin-setup-form').reset();$('remove-pin').hidden=!getPIN();$('pin-settings').hidden=false;$('setup-master').focus();};
+$('use-master').onclick=$('setup-master-instead').onclick=showMaster;
+$('use-pin-instead').onclick=()=>refreshLocked();
+$('done-recovery').onclick=closeRecovery;
+$('copy-recovery').onclick=async()=>{if(!available()||!$('recovery-code').textContent)return;if(!confirm('Copy your recovery code as plain text? Save it securely and clear your clipboard afterward.'))return;try{await navigator.clipboard.writeText($('recovery-code').textContent);setMsg('Recovery code copied. Clear clipboard history after saving.');}catch{setMsg('Clipboard unavailable. Select and securely save the displayed recovery code.',true);}};
+$('pin-create-form').addEventListener('submit',e=>{
+ e.preventDefault();if(busy||raw!==null||restoreEnvelope)return;const pin=$('create-pin').value,confirmation=$('create-pin-confirm').value;$('pin-create-form').reset();
+ run(async g=>{
+  validatePIN(pin);if(pin!==confirmation)throw Error('PINs do not match.');
+  const master=randomRecovery();const vault=await createVault(master);ensureGeneration(g);
+  const controller=new AbortController();pinController=controller;
+  try{
+   const record=await enrollDevicePIN(master,pin,vault.envelope.salt,controller.signal,true);ensureGeneration(g);
+   const write=()=>{ensureGeneration(g);if(getStored()!==null)throw Error('A vault already exists. It will not be overwritten.');const oldPIN=localStorage.getItem(pinStorageKey);const next=JSON.stringify(validateEnvelope(vault.envelope));localStorage.setItem(pinStorageKey,JSON.stringify(validatePinRecord(record)));try{localStorage.setItem(storageKey,next);raw=next;}catch(e){try{if(oldPIN===null)localStorage.removeItem(pinStorageKey);else localStorage.setItem(pinStorageKey,oldPIN);}catch{}throw e;}};
+   if(navigator.locks?.request)await navigator.locks.request(storageKey,{mode:'exclusive'},write);else write();
+   ensureGeneration(g);showVault(vault);showRecovery(master);setMsg('Secure vault created. Save your generated recovery code and an encrypted backup.');
+  }finally{if(pinController===controller)pinController=null;}
+ });
+});
+$('manage-pin').onclick=()=>{if(!available()||busy)return;$('pin-setup-form').reset();$('remove-pin').hidden=!getPIN();$('pin-reveal-form').hidden=!getPIN()?.generated;$('pin-settings').hidden=false;$('setup-master').focus();};
 $('close-pin').onclick=clearPINSettings;
 async function writePIN(record,g,expected){
  const write=()=>{ensureGeneration(g);if(getStored()!==expected)throw Error('Vault changed in another window. Lock and reopen it.');if(record)localStorage.setItem(pinStorageKey,JSON.stringify(validatePinRecord(record)));else localStorage.removeItem(pinStorageKey);};
@@ -124,13 +146,20 @@ $('pin-setup-form').addEventListener('submit',e=>{
   const envelope=validateEnvelope(JSON.parse(expected));
   await unlockVault(master,envelope);ensureGeneration(g);
   const controller=new AbortController();pinController=controller;
-  try{const record=await enrollDevicePIN(master,pin,envelope.salt,controller.signal);ensureGeneration(g);await writePIN(record,g,expected);ensureGeneration(g);clearPINSettings();renderButtons();setMsg('6-digit PIN enabled. Device verification is required each time. Keep your master password for recovery.');resetIdle();}
+  try{const record=await enrollDevicePIN(master,pin,envelope.salt,controller.signal,getPIN()?.generated===true||/^SSN-[A-Za-z0-9_-]{32}$/.test(master));ensureGeneration(g);await writePIN(record,g,expected);ensureGeneration(g);clearPINSettings();renderButtons();setMsg('6-digit PIN enabled. Device verification is required each time. Keep your master password for recovery.');resetIdle();}
   finally{if(pinController===controller)pinController=null;}
  });
 });
 $('remove-pin').onclick=()=>{if(!available()||busy||!confirm('Disable quick PIN unlock on this device? Your notes and master password will remain unchanged.'))return;
  const expected=raw;run(async g=>{await writePIN(null,g,expected);ensureGeneration(g);clearPINSettings();renderButtons();setMsg('PIN disabled on this device.');});
 };
+$('pin-reveal-form').addEventListener('submit',e=>{
+ e.preventDefault();if(!available()||busy)return;const record=getPIN(),pin=$('recover-pin').value,expected=raw;$('recover-pin').value='';
+ run(async g=>{if(!record?.generated)throw Error('No generated recovery code is available.');const controller=new AbortController();pinController=controller;
+  try{const master=await unlockDevicePIN(record,pin,controller.signal);ensureGeneration(g);if(getStored()!==expected||JSON.stringify(getPIN())!==JSON.stringify(record))throw Error('Vault changed. Reopen it.');if(!/^SSN-[A-Za-z0-9_-]{32}$/.test(master))throw Error('No generated recovery code is available.');showRecovery(master);resetIdle();}
+  finally{if(pinController===controller)pinController=null;}
+ });
+});
 $('pin-access-form').addEventListener('submit',e=>{
  e.preventDefault();if(busy||!storageKey)return;const pin=$('quick-pin').value,record=getPIN(),expected=raw;$('quick-pin').value='';
  run(async g=>{
