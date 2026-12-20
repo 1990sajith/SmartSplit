@@ -18,7 +18,7 @@ export const taskFilters={
  follow:(t,d)=>active(t)&&!!t.follow&&t.follow<=d,
  upcoming:(t,d)=>active(t)&&[t.due,t.start,t.follow].some(x=>x>d),
  completed:t=>t.status==='Completed',cancelled:t=>t.status==='Cancelled',
- waiting:t=>t.status==='Waiting',day:(t,d)=>[t.start,t.due,t.follow,t.completed].includes(d)
+ waiting:t=>t.status==='Waiting',todo:t=>t.status==='To do',progress:t=>t.status==='In progress',day:(t,d)=>[t.start,t.due,t.follow,t.completed].includes(d)
 };
 export function taskStats(rows,d=dayKey()){return Object.fromEntries(Object.entries(taskFilters).map(([k,f])=>[k,rows.filter(t=>f(t,d)).length]));}
 export function taskCSV(rows){
@@ -31,8 +31,10 @@ function button(label,cls='',fn){const b=el('button',cls,label);b.type='button';
 const now=()=>new Date().toISOString();
 const uidKey=uid=>'ssTasks:v1:'+uid;
 const newId=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
-const labels={today:'Today',overdue:'Overdue',follow:'Follow-up due',pending:'Open tasks',waiting:'Waiting',completed:'Completed',all:'All tasks',upcoming:'Upcoming',cancelled:'Cancelled',day:'Selected date'};
+const labels={today:'Today',overdue:'Overdue',follow:'Follow-up due',pending:'Open tasks',waiting:'Waiting',completed:'Completed',all:'All tasks',upcoming:'Upcoming',cancelled:'Cancelled',todo:'To do',progress:'In progress',day:'Selected date'};
 const fmt=d=>d?new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}):'Not set';
+const shortDate=d=>d?new Date(d+'T12:00:00').toLocaleDateString(undefined,{day:'numeric',month:'short',...(d.slice(0,4)!==dayKey().slice(0,4)?{year:'numeric'}:{})}):'—';
+const statusTone=t=>({'To do':'todo','In progress':'progress','Waiting':'waiting','Completed':'done','Cancelled':'cancelled'}[t.status]);
 const log=(t,message)=>[{at:now(),message},...t.history].slice(0,100);
 const stylesheet=`
 #ssTasks{padding:14px!important;container-type:inline-size}
@@ -77,6 +79,68 @@ const stylesheet=`
 body.ssDark #ssTasks .task-secondary{color:#a7e5cf}
 body.ssDark #ssTasks .task-danger,body.ssDark #ssTasks .task-status[data-error=true]{color:#fca5a5}
 @container (min-width:620px){#ssTasks .task-metrics{grid-template-columns:repeat(6,minmax(0,1fr))}}
+
+/* Compact register: one expandable row per task, no repeated action bars. */
+#ssTasks .task-date{margin:2px 0 8px}
+#ssTasks .task-metrics{gap:5px}
+#ssTasks .task-metric{padding:6px 8px;min-height:44px;border-radius:9px}
+#ssTasks .task-metric strong{font-size:18px}
+#ssTasks .task-toolbar{gap:5px;margin:6px 0 4px}
+#ssTasks .task-toolbar input,#ssTasks .task-toolbar select{min-height:40px;padding:6px 8px}
+#ssTasks .task-status:empty{display:none}
+#ssTasks .task-status:not(:empty){min-height:0;margin:6px 0 3px}
+#ssTasks .task-summary{margin:8px 0 5px}
+#ssTasks .task-list{display:block;border:1px solid var(--ss-border,#dce7e1);border-radius:10px;overflow:hidden}
+#ssTasks .task-list:has(.task-empty){border:0}
+#ssTasks .task-register-head,#ssTasks .task-register-row{display:grid;grid-template-columns:minmax(0,2.5fr) minmax(0,1.05fr) minmax(0,.7fr) minmax(0,1fr) minmax(0,1.2fr) 12px;gap:7px;align-items:center}
+#ssTasks .task-register-head{background:var(--ss-pale,#e7f4ef);color:var(--ss-accent,#087d62);padding:7px 9px;font-size:10px;font-weight:700}
+#ssTasks details.task-card{margin:0;padding:0;border:0;border-radius:0;border-bottom:1px solid var(--ss-border,#dce7e1)}
+#ssTasks details.task-card:last-child{border-bottom:0}
+#ssTasks details.task-card.task-late{box-shadow:inset 3px 0 #c3473b}
+#ssTasks .task-register-row{cursor:pointer;list-style:none;min-height:48px;padding:7px 9px;line-height:1.25;font-size:12px;font-weight:400}
+#ssTasks .task-register-row::-webkit-details-marker{display:none}
+#ssTasks .task-register-row::marker{content:''}
+#ssTasks .task-register-row:focus-visible{outline:2px solid var(--ss-accent,#087d62);outline-offset:-2px}
+#ssTasks .task-register-row:hover,#ssTasks details[open]>.task-register-row{background:var(--ss-pale,#f4f8f6)}
+#ssTasks .task-name{min-width:0;overflow-wrap:anywhere}
+#ssTasks .task-name strong{display:block;font-size:12px;line-height:1.35}
+#ssTasks .task-subtitle{display:block;opacity:.76;font-size:10px;font-weight:400;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ssTasks .task-chip{display:inline-block;font-size:10px;line-height:1.3;font-weight:600;padding:3px 6px;white-space:normal;overflow-wrap:anywhere}
+#ssTasks .state-todo{background:#e9edf2;color:#46566b}
+#ssTasks .state-progress{background:#dceafe;color:#174e9f}
+#ssTasks .state-waiting{background:#ffedcc;color:#865100}
+#ssTasks .state-done{background:#d9f2e3;color:#176548}
+#ssTasks .state-cancelled{background:#eeeef0;color:#61636d}
+#ssTasks .priority-urgent,#ssTasks .priority-high{background:#fae5e3;color:#9c2921}
+#ssTasks .priority-low{background:#e9edf2;color:#46566b}
+#ssTasks .task-owner,#ssTasks .task-dates{font-size:11px;min-width:0;overflow-wrap:anywhere}
+#ssTasks .task-due,#ssTasks .task-follow{display:block;line-height:1.3}
+#ssTasks .task-follow{font-size:10px;margin-top:3px;opacity:.82}
+#ssTasks .task-due.alert{font-weight:700;color:#b42318}
+#ssTasks .task-dates .warn{font-weight:600;color:#8a5800}
+#ssTasks .task-chevron{font-size:20px;opacity:.65;line-height:1;text-align:center;transition:transform .15s}
+#ssTasks details[open]>.task-register-row .task-chevron{transform:rotate(90deg)}
+#ssTasks .task-expanded{border-top:1px solid var(--ss-border,#dce7e1);padding:10px 12px 12px;background:var(--ss-card,#fff)}
+#ssTasks .task-inline-status{display:flex;align-items:center;gap:8px;font-size:12px;margin:6px 0}
+#ssTasks .task-inline-status select{width:auto;max-width:65%;min-height:40px;padding:5px 8px;margin:0;font-size:14px}
+#ssTasks .task-storage{margin-top:9px}
+body.ssDark #ssTasks .task-expanded{background:transparent}
+body.ssDark #ssTasks .task-due.alert{color:#fca5a5}
+body.ssDark #ssTasks .task-dates .warn{color:#f8d28b}
+@container (max-width:559px){
+ #ssTasks .task-register-head{display:none}
+ #ssTasks .task-register-row{grid-template-columns:minmax(0,1fr) minmax(0,88px) 12px;gap:3px 6px;padding:8px 9px;min-height:58px}
+ #ssTasks .task-name{grid-area:1/1/2/2}
+ #ssTasks .task-status-cell{grid-area:1/2/2/3;text-align:end}
+ #ssTasks .task-chevron{grid-area:1/3/4/4;align-self:center}
+ #ssTasks .task-owner{grid-area:2/1/3/2}
+ #ssTasks .task-owner:not(:empty)::before{content:'Owner: ';opacity:.72}
+ #ssTasks .task-prio-cell{grid-area:2/2/3/3;text-align:end}
+ #ssTasks .task-dates{grid-area:3/1/4/3;display:flex;gap:6px;flex-wrap:wrap}
+ #ssTasks .task-due::before{content:'Due: ';opacity:.78}
+ #ssTasks .task-follow{margin:0}
+}
+
 `;
 export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  root.id='ssTasks';root.hidden=true;
@@ -97,7 +161,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  </div><div class="task-actions"><button type="submit">Save task</button><button type="button" class="task-secondary" data-act="cancel">Cancel</button></div></form>
  <div class="task-status" role="status" aria-live="polite"></div>
  <div class="task-toolbar"><input type="search" aria-label="Search tasks" placeholder="Search tasks, projects, people…"><select aria-label="Filter tasks" class="task-filter"></select></div>
- <div class="task-toolbar"><select aria-label="Filter priority" class="task-priority"><option value="">All priorities</option></select><select aria-label="Sort tasks" class="task-sort"><option value="due">Due date</option><option value="priority">Priority</option><option value="updated">Last updated</option></select></div>
+ <div class="task-toolbar"><select aria-label="Filter priority" class="task-priority"><option value="">All priorities</option></select><select aria-label="Sort tasks" class="task-sort"><option value="due">Due date</option><option value="priority">Priority</option><option value="updated">Last updated</option><option value="status">Status</option></select></div>
  <label class="task-day" hidden>View tasks on date<input aria-label="Task date filter" type="date"></label><div class="task-summary"><h3>Open tasks</h3><small class="task-count"></small></div><div class="task-list"></div>
  <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks are stored privately on this device for your signed-in account. They do not sync across devices. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><input type="file" accept=".json,application/json" hidden></details>`;
  const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('[type=search]'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input');dayInput.value=dayKey();
@@ -140,24 +204,36 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   q('.task-date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · Private on this device';
   for(const b of metrics.children){b.querySelector('strong').textContent=stats[b.dataset.filter];b.setAttribute('aria-pressed',String(filter.value===b.dataset.filter));}
   const term=search.value.trim().toLowerCase(),visible=rows.filter(t=>taskFilters[filter.value](t,filter.value==='day'?(dayInput.value||day):day)&&(!priority.value||priority.value===t.priority)&&(!term||[t.title,t.project,t.owner,t.reference,t.details,t.next,t.category,...t.history.map(x=>x.message),...t.checklist.map(x=>x.text)].join(' ').toLowerCase().includes(term)));
-  visible.sort((a,b)=>sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):(a.due||'9999').localeCompare(b.due||'9999')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
-  q('.task-summary h3').textContent=labels[filter.value];q('.task-count').textContent=visible.length+' '+(visible.length===1?'task':'tasks');list.replaceChildren();
+  visible.sort((a,b)=>sort.value==='status'?statuses.indexOf(a.status)-statuses.indexOf(b.status)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):(a.due||'9999').localeCompare(b.due||'9999')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
+  q('.task-summary h3').textContent=labels[filter.value];q('.task-count').textContent=visible.length+' '+(visible.length===1?'task':'tasks');const expanded=new Set([...list.querySelectorAll('details.task-card[open]')].map(n=>n.dataset.id));list.replaceChildren();
   if(!visible.length){list.append(el('div','task-empty',rows.length?'No matching tasks. Try a different filter.':'No tasks yet. Add your first daily task.'));return;}
+  const header=el('div','task-register-head');header.setAttribute('aria-hidden','true');for(const label of ['Task / project','Status','Priority','Responsible','Due / follow-up',''])header.append(el('span','',label));list.append(header);
   for(const t of visible){
-   const late=taskFilters.overdue(t,day),follow=taskFilters.follow(t,day),card=el('article','task-card'+(late?' task-late':''));
-   const title=el('div','task-title');title.append(el('strong','',t.title),el('span','task-chip'+(['Urgent','High'].includes(t.priority)?' alert':''),t.priority));card.append(title);
-   const chips=el('div','task-chips');chips.append(el('span','task-chip',t.status),el('span','task-chip',t.category));if(late)chips.append(el('span','task-chip alert','Overdue'));else if(active(t)&&t.due===day)chips.append(el('span','task-chip warn','Due today'));if(follow)chips.append(el('span','task-chip warn','Follow-up due'));card.append(chips);
-   card.append(el('div','task-meta',[t.project,t.owner&&'Responsible: '+t.owner,t.reference&&'Ref: '+t.reference].filter(Boolean).join(' · ')),el('div','task-meta','Due: '+fmt(t.due)+(t.due&&t.time?' at '+t.time:'')+' · Follow-up: '+fmt(t.follow)));
-   if(t.next)card.append(el('p','task-next','Next: '+t.next));
+   const late=taskFilters.overdue(t,day),follow=taskFilters.follow(t,day),card=el('details','task-card'+(late?' task-late':''));
+   card.dataset.id=t.id;card.open=expanded.has(t.id);
+   const row=el('summary','task-register-row');
+   const title=el('span','task-name');title.append(el('strong','',t.title));if(t.project||t.reference)title.append(el('small','task-subtitle',[t.project,t.reference].filter(Boolean).join(' · ')));
+   const state=el('span','task-status-cell');state.append(el('span','task-chip state-'+statusTone(t),t.status));
+   const prio=el('span','task-prio-cell');prio.append(el('span','task-chip priority-'+t.priority.toLowerCase(),t.priority));
+   const owner=el('span','task-owner',t.owner||'—');owner.title=t.owner||'No responsible person';
+   const dates=el('span','task-dates');const due=el('span','task-due'+(late?' alert':active(t)&&t.due===day?' warn':''),shortDate(t.due)+(late?' · Overdue':active(t)&&t.due===day?' · Today':''));dates.append(due);
+   if(t.follow){const f=el('small','task-follow'+(follow?' warn':''),'Follow-up: '+shortDate(t.follow));dates.append(f);}
+   else if(t.time)dates.append(el('small','task-follow',t.time));
+   const arrow=el('span','task-chevron','›');arrow.setAttribute('aria-hidden','true');
+   row.append(title,state,prio,owner,dates,arrow);card.append(row);
+   const more=el('div','task-expanded');
+   more.append(el('p','task-meta',[t.category,t.project&&'Project: '+t.project,t.owner&&'Responsible: '+t.owner,t.reference&&'Ref: '+t.reference].filter(Boolean).join(' · ')),el('p','task-meta','Due: '+fmt(t.due)+(t.due&&t.time?' at '+t.time:'')+' · Follow-up: '+fmt(t.follow)));
+   if(t.next)more.append(el('p','task-next','Next: '+t.next));
+   const stateLabel=el('label','task-inline-status','Update status');const select=el('select');fill(select,statuses);select.value=t.status;select.setAttribute('aria-label','Change status for '+t.title);select.onchange=()=>{if(select.value==='Cancelled'&&!confirm('Cancel this task? It will remain in your history.')){select.value=t.status;return;}changeState(t,select.value);};stateLabel.append(select);more.append(stateLabel);
    const actions=el('div','task-actions');actions.append(button('Edit','task-secondary',()=>openEditor(t)));
    if(active(t)){actions.append(button('✓ Complete','',()=>changeState(t,'Completed')),button('Follow-up','task-secondary',()=>openEditor(t)));}
    else actions.append(button('Reopen','task-secondary',()=>changeState(t,'To do')));
-   card.append(actions);
-   const more=el('details');more.append(el('summary','', 'Details & history'+(t.checklist.length?' · '+t.checklist.filter(x=>x.done).length+'/'+t.checklist.length+' checklist':'')));
+   more.append(actions);
+   if(t.checklist.length)more.append(el('h3','','Checklist · '+t.checklist.filter(x=>x.done).length+'/'+t.checklist.length));
    if(t.start)more.append(el('p','task-meta','Task date: '+fmt(t.start)));if(t.completed)more.append(el('p','task-meta','Completed: '+fmt(t.completed)));if(t.details)more.append(el('p','task-next',t.details));
-   for(const [i,c] of t.checklist.entries()){const label=el('label','task-check'),cb=el('input');cb.type='checkbox';cb.checked=c.done;cb.disabled=!active(t);cb.onchange=()=>{const current=rows.find(x=>x.id===t.id);if(!current)return;const checklist=current.checklist.map((x,j)=>j===i?{...x,done:cb.checked}:x);patch(t,{checklist},(cb.checked?'Checked: ':'Unchecked: ')+c.text);const refreshed=[...list.children].find(n=>n.dataset.id===t.id);if(refreshed)refreshed.querySelector('details').open=true;};label.append(cb,el('span','',c.text));more.append(label);}
+   for(const [i,c] of t.checklist.entries()){const label=el('label','task-check'),cb=el('input');cb.type='checkbox';cb.checked=c.done;cb.disabled=!active(t);cb.onchange=()=>{const current=rows.find(x=>x.id===t.id);if(!current)return;const checklist=current.checklist.map((x,j)=>j===i?{...x,done:cb.checked}:x);patch(t,{checklist},(cb.checked?'Checked: ':'Unchecked: ')+c.text);const refreshed=[...list.children].find(n=>n.dataset.id===t.id);if(refreshed)refreshed.open=true;};label.append(cb,el('span','',c.text));more.append(label);}
    if(t.history.length){more.append(el('h3','','Follow-up history'));for(const h of t.history){const at=new Date(h.at);more.append(el('div','task-history',(Number.isNaN(+at)?h.at:at.toLocaleString())+' — '+h.message));}}
-   const extra=el('div','task-actions');if(active(t))extra.append(button('Cancel task','task-secondary',()=>{if(confirm('Cancel this task? It will remain in your history.'))changeState(t,'Cancelled');}));extra.append(button('Delete permanently','task-danger',()=>{if(confirm('Permanently delete this task and its history?')){if(save(rows.filter(x=>x.id!==t.id)))msg('Task deleted.');}}));more.append(extra);card.append(more);card.dataset.id=t.id;list.append(card);
+   const extra=el('div','task-actions');if(active(t))extra.append(button('Cancel task','task-secondary',()=>{if(confirm('Cancel this task? It will remain in your history.'))changeState(t,'Cancelled');}));extra.append(button('Delete permanently','task-danger',()=>{if(confirm('Permanently delete this task and its history?')){if(save(rows.filter(x=>x.id!==t.id)))msg('Task deleted.');}}));more.append(extra);card.append(more);list.append(card);
   }
  }
  form.onsubmit=e=>{
