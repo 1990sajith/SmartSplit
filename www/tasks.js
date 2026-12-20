@@ -22,6 +22,32 @@ export const taskFilters={
  waiting:t=>t.status==='Waiting',todo:t=>t.status==='To do',progress:t=>t.status==='In progress',day:(t,d)=>[t.start,t.due,t.follow,t.completed].includes(d)
 };
 export function taskStats(rows,d=dayKey()){return Object.fromEntries(Object.entries(taskFilters).map(([k,f])=>[k,rows.filter(t=>f(t,d)).length]));}
+const fold=v=>String(v||'').trim().toLocaleLowerCase();
+const valueKey=v=>fold(v)?'v:'+fold(v):'missing';
+export const taskOwnerParts=t=>[...new Set(String(t.owner||'').split(/[,;/]/).map(x=>x.trim()).filter(Boolean))];
+const nextDays=(day,n)=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);return dayKey(d);};
+export function filterTaskScope(rows,filters={},day=dayKey()){
+ const {owner='',project='',category='',priority='',due='',follow='',from='',to='',search=''}=filters;
+ const term=fold(search),end=nextDays(day,7);
+ return rows.filter(t=>{
+  if(owner){const parts=taskOwnerParts(t);if(owner==='missing'?parts.length:!parts.some(p=>valueKey(p)===owner))return false;}
+  if(project&&valueKey(t.project)!==project)return false;
+  if(category&&t.category!==category)return false;
+  if(priority&&t.priority!==priority)return false;
+  if(due==='overdue'&&!(active(t)&&t.due&&t.due<day))return false;
+  if(due==='today'&&t.due!==day)return false;
+  if(due==='week'&&!(t.due&&t.due>=day&&t.due<=end))return false;
+  if(due==='upcoming'&&!(t.due&&t.due>day))return false;
+  if(due==='missing'&&t.due)return false;
+  if(follow==='due'&&!(active(t)&&t.follow&&t.follow<=day))return false;
+  if(follow==='scheduled'&&!(t.follow&&t.follow>day))return false;
+  if(follow==='missing'&&t.follow)return false;
+  if(from&&(!t.due||t.due<from))return false;
+  if(to&&(!t.due||t.due>to))return false;
+  if(term&&!fold([t.title,t.project,t.owner,t.reference,t.details,t.next,t.category,...(t.history||[]).map(x=>x.message),...(t.checklist||[]).map(x=>x.text)].join(' ')).includes(term))return false;
+  return true;
+ });
+}
 export function taskCSV(rows){
  const fields=['title','project','category','owner','reference','priority','status','start','due','time','follow','details','next','completed','created','updated','checklist','history'];
  const cell=v=>'"'+String(v??'').replace(/^([\s]*[=+\-@])/,"'$1").replace(/"/g,'""')+'"';
@@ -143,6 +169,18 @@ body.ssDark #ssTasks .task-dates .warn{color:#f8d28b}
  #ssTasks .task-follow{margin:0}
 }
 
+#ssTasks .task-filter-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#ssTasks .task-filter-options{display:flex;align-items:flex-start;gap:6px;margin:5px 0 3px}
+#ssTasks .task-advanced{flex:1;min-width:0;border:1px solid var(--ss-border,#dce7e1);border-radius:9px;padding:0 8px;margin:0}
+#ssTasks .task-advanced summary{font-size:12px;line-height:38px;min-height:38px;cursor:pointer}
+#ssTasks .task-advanced-count{font-size:11px;color:var(--ss-accent,#087d62)}
+#ssTasks .task-reset{flex:none;width:auto;font-size:12px;min-height:40px;margin:0;padding:7px 10px;white-space:nowrap}
+#ssTasks .task-reset:disabled{opacity:.45}
+#ssTasks .task-range label{font-size:11px;margin:0;min-width:0}
+#ssTasks .task-scope-note{display:block;font-size:11px;color:var(--ss-accent,#087d62);margin:4px 0}
+#ssTasks .task-scope-note[hidden]{display:none}
+@container (max-width:460px){#ssTasks .task-filter-options:has(.task-advanced[open]){display:block}#ssTasks .task-filter-options:has(.task-advanced[open]) .task-reset{margin-top:5px}#ssTasks .task-filter-pair select{font-size:12px}}
+
 `;
 export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  root.id='ssTasks';root.hidden=true;
@@ -163,12 +201,18 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  </div><div class="task-actions"><button type="submit">Save task</button><button type="button" class="task-secondary" data-act="cancel">Cancel</button></div></form>
  <div class="task-status" role="status" aria-live="polite"></div>
  <div class="task-toolbar"><input type="search" aria-label="Search tasks" placeholder="Search tasks, projects, people…"><select aria-label="Filter tasks" class="task-filter"></select></div>
- <div class="task-toolbar"><select aria-label="Filter priority" class="task-priority"><option value="">All priorities</option></select><select aria-label="Sort tasks" class="task-sort"><option value="due">Due date</option><option value="priority">Priority</option><option value="updated">Last updated</option><option value="status">Status</option></select></div>
- <label class="task-day" hidden>View tasks on date<input aria-label="Task date filter" type="date"></label><div class="task-summary"><h3>Open tasks</h3><small class="task-count"></small></div><div class="task-list"></div>
+ <div class="task-toolbar task-filter-pair"><select aria-label="Filter by responsible person" class="task-owner-filter"><option value="">All responsible people</option></select><select aria-label="Filter by project" class="task-project-filter"><option value="">All projects</option></select></div>
+ <div class="task-toolbar"><select aria-label="Filter priority" class="task-priority"><option value="">All priorities</option></select><select aria-label="Sort tasks" class="task-sort"><option value="due">Due date</option><option value="priority">Priority</option><option value="updated">Last updated</option><option value="status">Status</option><option value="owner">Responsible person</option><option value="project">Project</option><option value="follow">Follow-up date</option></select></div>
+ <div class="task-filter-options"><details class="task-advanced"><summary>More filters <span class="task-advanced-count"></span></summary>
+ <div class="task-toolbar task-filter-pair"><select aria-label="Filter category" class="task-category-filter"><option value="">All categories</option></select><select aria-label="Filter due date" class="task-due-filter"><option value="">All due dates</option><option value="today">Due today</option><option value="overdue">Overdue (open)</option><option value="week">Due within 7 days</option><option value="upcoming">Upcoming due dates</option><option value="missing">No due date</option></select></div>
+ <div class="task-toolbar task-filter-pair"><select aria-label="Filter follow-up date" class="task-follow-filter"><option value="">All follow-ups</option><option value="due">Follow-up due</option><option value="scheduled">Future follow-ups</option><option value="missing">No follow-up date</option></select></div>
+ <div class="task-toolbar task-filter-pair task-range"><label>Due from<input type="date" class="task-due-from" aria-label="Due from"></label><label>Due to<input type="date" class="task-due-to" aria-label="Due to"></label></div>
+ </details><button type="button" class="task-secondary task-reset" data-act="reset-filters">Reset filters</button></div>
+ <small class="task-scope-note" aria-live="polite" hidden></small><label class="task-day" hidden>View tasks on date<input aria-label="Task date filter" type="date"></label><div class="task-summary"><h3>Open tasks</h3><small class="task-count"></small></div><div class="task-list"></div>
  <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks are saved on this device for your signed-in account. Optional Google Sheets monitoring copies tasks to your Google Drive; it does not sync edits back. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><div class="task-sheets"></div><input type="file" accept=".json,application/json" hidden></details>`;
- const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('[type=search]'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input');dayInput.value=dayKey();
+ const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('[type=search]'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input'),ownerFilter=q('.task-owner-filter'),projectFilter=q('.task-project-filter'),categoryFilter=q('.task-category-filter'),dueFilter=q('.task-due-filter'),followFilter=q('.task-follow-filter'),fromFilter=q('.task-due-from'),toFilter=q('.task-due-to');dayInput.value=dayKey();
  const fill=(select,values)=>values.forEach(v=>select.add(new Option(v,v)));
- fill(fields.category,categories);fill(fields.priority,priorities);fill(fields.status,statuses);fill(priority,priorities);
+ fill(fields.category,categories);fill(categoryFilter,categories);fill(fields.priority,priorities);fill(fields.status,statuses);fill(priority,priorities);
  for(const [value,label] of Object.entries(labels))filter.add(new Option(label,value));filter.value='pending';
  let uid=null,rows=[],editing=null,storageReady=false;
  const googleSheet=mountTaskSheets(q('.task-sheets'),{getTasks:()=>rows,canSync:()=>!!uid&&storageReady});
@@ -185,7 +229,21 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   catch{msg('Could not save — device storage may be full or disabled. Export a backup.',true);return false;}
  }
  function commit(t){return save(rows.some(x=>x.id===t.id)?rows.map(x=>x.id===t.id?t:x):[t,...rows]);}
- function setFilter(v){filter.value=v;search.value='';priority.value='';render();q('.task-summary').scrollIntoView({block:'nearest',behavior:'smooth'});}
+ const scopeControls=[ownerFilter,projectFilter,categoryFilter,priority,dueFilter,followFilter,fromFilter,toFilter,search];
+ function scopeOptions(select,all,values,missingLabel){
+  const previous=select.value,seen=new Map();
+  for(const v of values){const k=valueKey(v);if(k!=='missing'&&!seen.has(k))seen.set(k,String(v).trim());}
+  const options=[new Option(all,'')];if(values.some(v=>!fold(v)))options.push(new Option(missingLabel,'missing'));
+  for(const [k,label] of [...seen].sort((a,b)=>a[1].localeCompare(b[1])))options.push(new Option(label,k));
+  // Do not rebuild the menu while a user is interacting unless the list actually changed.
+  if([...select.options].map(o=>o.value+'|'+o.text).join('\n')!==options.map(o=>o.value+'|'+o.text).join('\n'))select.replaceChildren(...options);
+  select.value=options.some(o=>o.value===previous)?previous:'';
+ }
+ function updateScopeOptions(){scopeOptions(ownerFilter,'All responsible people',rows.flatMap(t=>taskOwnerParts(t).length?taskOwnerParts(t):['']),'Unassigned');scopeOptions(projectFilter,'All projects',rows.map(t=>t.project),'No project');}
+ function currentScope(){return {owner:ownerFilter.value,project:projectFilter.value,category:categoryFilter.value,priority:priority.value,due:dueFilter.value,follow:followFilter.value,from:fromFilter.value,to:toFilter.value,search:search.value};}
+ function resetScope(){for(const c of scopeControls)c.value='';filter.value='pending';sort.value='due';dayInput.value=dayKey();}
+ q('[data-act=reset-filters]').onclick=()=>{resetScope();render();};
+ function setFilter(v){filter.value=v;render();q('.task-summary').scrollIntoView({block:'nearest',behavior:'smooth'});}
  for(const k of ['today','overdue','follow','pending','waiting','completed']){
   const b=button('', 'task-metric',()=>setFilter(k));b.dataset.filter=k;b.append(el('span','',labels[k]),el('strong','','0'));metrics.append(b);
  }
@@ -203,12 +261,17 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  }
  function changeState(t,value){patch(t,{status:value,completed:value==='Completed'?dayKey():''},'Status changed to '+value);}
  function render(){
-  const day=dayKey(),stats=taskStats(rows,day);onCounts({...stats,attention:rows.filter(t=>taskFilters.overdue(t,day)||taskFilters.follow(t,day)).length});q('.task-day').hidden=filter.value!=='day';
+  const day=dayKey();updateScopeOptions();const scope=currentScope(),scoped=filterTaskScope(rows,scope,day),stats=taskStats(scoped,day),globalStats=taskStats(rows,day);
+  onCounts({...globalStats,attention:rows.filter(t=>taskFilters.overdue(t,day)||taskFilters.follow(t,day)).length});q('.task-day').hidden=filter.value!=='day';
+  const applied=scopeControls.filter(c=>c.value.trim()).length,advanced=[categoryFilter,dueFilter,followFilter,fromFilter,toFilter].filter(c=>c.value).length,summaryNote=q('.task-scope-note');
+  q('.task-advanced-count').textContent=advanced?'('+advanced+' active)':'';
+  summaryNote.hidden=!applied;summaryNote.textContent=fromFilter.value&&toFilter.value&&fromFilter.value>toFilter.value?'Due from must be on or before due to.':applied?'Dashboard filtered to '+scoped.length+' of '+rows.length+' tasks.':'';
+  q('[data-act=reset-filters]').disabled=!applied&&filter.value==='pending'&&sort.value==='due';
   q('.task-date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · Private on this device';
   for(const b of metrics.children){b.querySelector('strong').textContent=stats[b.dataset.filter];b.setAttribute('aria-pressed',String(filter.value===b.dataset.filter));}
-  const term=search.value.trim().toLowerCase(),visible=rows.filter(t=>taskFilters[filter.value](t,filter.value==='day'?(dayInput.value||day):day)&&(!priority.value||priority.value===t.priority)&&(!term||[t.title,t.project,t.owner,t.reference,t.details,t.next,t.category,...t.history.map(x=>x.message),...t.checklist.map(x=>x.text)].join(' ').toLowerCase().includes(term)));
-  visible.sort((a,b)=>sort.value==='status'?statuses.indexOf(a.status)-statuses.indexOf(b.status)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):(a.due||'9999').localeCompare(b.due||'9999')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
-  q('.task-summary h3').textContent=labels[filter.value];q('.task-count').textContent=visible.length+' '+(visible.length===1?'task':'tasks');const expanded=new Set([...list.querySelectorAll('details.task-card[open]')].map(n=>n.dataset.id));list.replaceChildren();
+  const visible=scoped.filter(t=>taskFilters[filter.value](t,filter.value==='day'?(dayInput.value||day):day));
+  visible.sort((a,b)=>sort.value==='owner'?String(a.owner||'').localeCompare(String(b.owner||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='project'?String(a.project||'').localeCompare(String(b.project||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='follow'?(a.follow||'9999').localeCompare(b.follow||'9999')||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='status'?statuses.indexOf(a.status)-statuses.indexOf(b.status)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):(a.due||'9999').localeCompare(b.due||'9999')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
+  q('.task-summary h3').textContent=labels[filter.value];q('.task-count').textContent=visible.length===rows.length?visible.length+' '+(visible.length===1?'task':'tasks'):visible.length+' of '+rows.length+' tasks';const expanded=new Set([...list.querySelectorAll('details.task-card[open]')].map(n=>n.dataset.id));list.replaceChildren();
   if(!visible.length){list.append(el('div','task-empty',rows.length?'No matching tasks. Try a different filter.':'No tasks yet. Add your first daily task.'));return;}
   const header=el('div','task-register-head');header.setAttribute('aria-hidden','true');for(const label of ['Task / project','Status','Priority','Responsible','Due / follow-up',''])header.append(el('span','',label));list.append(header);
   for(const t of visible){
@@ -249,10 +312,10 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
   let history=old?.history||[];const changes=old?['status','priority','start','due','follow','next'].filter(k=>old[k]!==data[k]).map(k=>k+': '+(data[k]||'Not set')):[];
   history=[{at:now(),message:(old?'Task updated'+(changes.length?' · '+changes.join(' · '):''):'Task created')+(data.note.trim()?' — '+data.note.trim():'')},...history].slice(0,100);
   const t=normalizeTask({...data,id:old?.id||newId(),checklist,history,created:old?.created||now(),updated:now(),completed:data.status==='Completed'?(old?.completed||dayKey()):''});
-  if(t&&commit(t)){closeEditor();filter.value=active(t)?'pending':t.status==='Completed'?'completed':'cancelled';search.value='';priority.value='';render();msg(old?'Task updated.':'Task added.');}
+  if(t&&commit(t)){closeEditor();render();const visible=[...list.querySelectorAll('.task-card')].some(n=>n.dataset.id===t.id);msg((old?'Task updated.':'Task added.')+(visible?'':' Saved outside the current filters.'));}
  };
  q('[data-act=new]').onclick=()=>openEditor();q('[data-act=cancel]').onclick=()=>{closeEditor();msg('No changes saved.');};
- filter.onchange=priority.onchange=sort.onchange=search.oninput=dayInput.onchange=render;
+ filter.onchange=sort.onchange=dayInput.onchange=render;for(const c of scopeControls){if(c===search)c.oninput=render;else c.onchange=render;}
  function download(content,name,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=el('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
  q('[data-act=excel]').onclick=async()=>{
   if(!uid||!storageReady){msg('Task storage is unavailable.',true);return;}
@@ -272,7 +335,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
    if(save([...existing.values()]))msg(count+' tasks restored.');
   }catch(e){msg(e.message||'Could not restore backup.',true);}
  };
- subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;uid=next;rows=[];storageReady=false;closeEditor();msg('');filter.value='pending';search.value='';priority.value='';if(uid)read();googleSheet.account(uid);render();});
+ subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;uid=next;rows=[];storageReady=false;closeEditor();msg('');resetScope();if(uid)read();googleSheet.account(uid);render();});
  window.addEventListener('storage',e=>{if(uid&&e.key===uidKey(uid)){closeEditor();if(read()){render();googleSheet.changed();}}});
  function refresh(){if(uid)render();}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!root.hidden)refresh();});
