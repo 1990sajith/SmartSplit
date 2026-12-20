@@ -1,3 +1,4 @@
+import {mountTaskSheets} from './task-sheets.js?v=85019';
 /* Private, device-local work planner. No task data is sent to finance or group storage. */
 const statuses=['To do','In progress','Waiting','Completed','Cancelled'];
 const priorities=['Urgent','High','Normal','Low'];
@@ -164,12 +165,13 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  <div class="task-toolbar"><input type="search" aria-label="Search tasks" placeholder="Search tasks, projects, people…"><select aria-label="Filter tasks" class="task-filter"></select></div>
  <div class="task-toolbar"><select aria-label="Filter priority" class="task-priority"><option value="">All priorities</option></select><select aria-label="Sort tasks" class="task-sort"><option value="due">Due date</option><option value="priority">Priority</option><option value="updated">Last updated</option><option value="status">Status</option></select></div>
  <label class="task-day" hidden>View tasks on date<input aria-label="Task date filter" type="date"></label><div class="task-summary"><h3>Open tasks</h3><small class="task-count"></small></div><div class="task-list"></div>
- <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks are stored privately on this device for your signed-in account. They do not sync across devices. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><input type="file" accept=".json,application/json" hidden></details>`;
+ <details class="task-storage"><summary>Backup &amp; export</summary><p>Tasks are saved on this device for your signed-in account. Optional Google Sheets monitoring copies tasks to your Google Drive; it does not sync edits back. Due and follow-up alerts appear here when you open SmartSplit.</p><div class="task-actions"><button type="button" class="task-secondary" data-act="csv">Export CSV (Excel)</button><button type="button" class="task-secondary" data-act="backup">Download backup</button><button type="button" class="task-secondary" data-act="restore">Restore backup</button></div><div class="task-sheets"></div><input type="file" accept=".json,application/json" hidden></details>`;
  const q=s=>root.querySelector(s),form=q('form'),fields=form.elements,metrics=q('.task-metrics'),list=q('.task-list'),filter=q('.task-filter'),priority=q('.task-priority'),search=q('[type=search]'),sort=q('.task-sort'),status=q('.task-status'),file=q('[type=file]'),dayInput=q('.task-day input');dayInput.value=dayKey();
  const fill=(select,values)=>values.forEach(v=>select.add(new Option(v,v)));
  fill(fields.category,categories);fill(fields.priority,priorities);fill(fields.status,statuses);fill(priority,priorities);
  for(const [value,label] of Object.entries(labels))filter.add(new Option(label,value));filter.value='pending';
  let uid=null,rows=[],editing=null,storageReady=false;
+ const googleSheet=mountTaskSheets(q('.task-sheets'),{getTasks:()=>rows,canSync:()=>!!uid&&storageReady});
  const msg=(s,error=false)=>{status.textContent=s;status.dataset.error=String(error);};
  function read(){
   if(!uid)return false;
@@ -179,7 +181,7 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
  function save(next){
   if(!uid||!storageReady){msg('Task storage is unavailable. Sign in or reload and try again.',true);return false;}
   if(next.length>maxTasks){msg('Task limit reached. Export and remove older tasks first.',true);return false;}
-  try{localStorage.setItem(uidKey(uid),JSON.stringify(next));rows=next;render();return true;}
+  try{localStorage.setItem(uidKey(uid),JSON.stringify(next));rows=next;render();googleSheet.changed();return true;}
   catch{msg('Could not save — device storage may be full or disabled. Export a backup.',true);return false;}
  }
  function commit(t){return save(rows.some(x=>x.id===t.id)?rows.map(x=>x.id===t.id?t:x):[t,...rows]);}
@@ -270,8 +272,8 @@ export function mountTasks(root,{subscribe,verified,onCounts=()=>{}}){
    if(save([...existing.values()]))msg(count+' tasks restored.');
   }catch(e){msg(e.message||'Could not restore backup.',true);}
  };
- subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;uid=next;rows=[];storageReady=false;closeEditor();msg('');filter.value='pending';search.value='';priority.value='';if(uid)read();render();});
- window.addEventListener('storage',e=>{if(uid&&e.key===uidKey(uid)){closeEditor();if(read())render();}});
+ subscribe(u=>{const next=verified(u)?u.uid:null;if(next===uid)return;uid=next;rows=[];storageReady=false;closeEditor();msg('');filter.value='pending';search.value='';priority.value='';if(uid)read();googleSheet.account(uid);render();});
+ window.addEventListener('storage',e=>{if(uid&&e.key===uidKey(uid)){closeEditor();if(read()){render();googleSheet.changed();}}});
  function refresh(){if(uid)render();}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!root.hidden)refresh();});
  return {refresh};
