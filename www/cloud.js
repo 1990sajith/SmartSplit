@@ -762,3 +762,45 @@ onAuthStateChanged(auth,u=>{
 window.addEventListener('storage',e=>{if(frUid&&(e.key===frKey(frUid)||e.key===null)){frLoad();frRender();if(frEditing){frReset();$('frForm').open=false;text('frStatus','Records changed in another tab. Please reopen to edit.');}}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&frUid){frLoad();frRender();}});
 frReset();frRender();
+
+/* Dashboard total: outstanding manual friend receivables, across all due dates. */
+const frDashboardTile=document.createElement('button');
+frDashboardTile.type='button';
+frDashboardTile.className='metric frDashboardTile';
+frDashboardTile.setAttribute('aria-controls','ssFriendReceivables');
+const frDashboardLabel=document.createElement('span');frDashboardLabel.textContent='Expected funds from friends';
+const frDashboardValue=document.createElement('strong');
+const frDashboardNote=document.createElement('small');
+frDashboardTile.append(frDashboardLabel,frDashboardValue,frDashboardNote);
+pfMetrics.append(frDashboardTile);
+pfMetrics.classList.add('frDashboardGrid');
+frDashboardTile.onclick=()=>{frPanel.open=true;frPanel.scrollIntoView({block:'nearest',behavior:'smooth'});};
+const frDashboardStyle=document.createElement('style');
+frDashboardStyle.textContent='.ssCompactFinance .ssFinanceTiles.frDashboardGrid>.frDashboardTile{grid-column:1/-1;background:#dff5f3!important;color:#125751!important;border:1px solid transparent!important;box-shadow:none!important;text-align:left;display:block;width:100%;margin:0!important;cursor:pointer}.frDashboardTile small{display:block;font-size:10px;line-height:1.25;color:inherit;opacity:.88}.frDashboardTile:focus-visible{outline:2px solid var(--ss-accent,#087d62);outline-offset:2px}.ssDark .ssCompactFinance .ssFinanceTiles.frDashboardGrid>.frDashboardTile{background:#214b47!important;color:#bbebe5!important}@media(min-width:720px){.ssCompactFinance .ssFinanceTiles.frDashboardGrid{grid-template-columns:repeat(5,minmax(0,1fr))!important}.ssCompactFinance .ssFinanceTiles.frDashboardGrid>.frDashboardTile{grid-column:auto}}';
+document.head.append(frDashboardStyle);
+function frDashboardTotal(rows,currency,fx,fxError,now=Date.now()){
+  const pending=rows.filter(x=>x.state==='pending'),totals=new Map();
+  for(const x of pending)totals.set(x.currency,(totals.get(x.currency)||0)+x.amount);
+  const foreign=[...totals.keys()].some(c=>c!==currency);
+  const fresh=fx&&!fxError&&Number.isFinite(fx.time_last_update_unix)&&now/1000-fx.time_last_update_unix<172800;
+  let total=0;
+  for(const [c,n] of totals){
+    if(c===currency){total+=n;continue;}
+    const a=fx?.rates?.[c],b=fx?.rates?.[currency];
+    if(!fresh||!Number.isFinite(a)||a<=0||!Number.isFinite(b)||b<=0)return {total:null,foreign,count:pending.length};
+    total+=Math.round(n*b/a);
+  }
+  return {total,foreign,count:pending.length};
+}
+function frRenderDashboard(){
+  if(!frUid||!frStorageOK){frDashboardValue.textContent='—';frDashboardNote.textContent=frStorageOK?'Sign in to view':'Device storage unavailable';return;}
+  const c=$('pfCurrency').value,result=frDashboardTotal(frRows,c,pfFx,pfFxError);
+  frDashboardValue.textContent=result.total===null?(pfFxBusy?'Converting…':'FX unavailable'):(result.foreign?'≈ ':'')+frFmt(c,result.total);
+  frDashboardNote.textContent=result.count+' pending · '+(result.total===null?'View currency totals':result.foreign?'Estimated FX':'All due dates');
+}
+// Refresh with add/edit/receive/cancel, currency/account changes, other-tab updates and FX refreshes.
+const frBaseRender=frRender;
+frRender=function(){frBaseRender();frRenderDashboard();};
+const frBaseForecast=refreshCommitDashboard;
+refreshCommitDashboard=function(){frBaseForecast();frRenderDashboard();};
+frRenderDashboard();
