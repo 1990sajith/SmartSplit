@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#173e38"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'none'"><link rel="icon" href="./brand-icon.svg"><link rel="stylesheet" href="./notes.css?v=85026"><title>SmartSplit | Secure Notes</title></head>
+<body><header><a class="brand" href="./index.html"><img src="./brand-icon.svg" alt="" width="30" height="30">SmartSplit</a><div class="header-actions"><span id="vault-state">Locked</span><a href="./index.html" class="secondary back">Back to SmartSplit</a></div></header>
+<main><div class="page-title"><div><h1>Secure Notes</h1><p>Private, encrypted on this device.</p></div><button id="lock" class="secondary" hidden>Lock vault</button></div>
+<div id="message" role="status" aria-live="polite"></div>
+<section id="unavailable" hidden><h2>Secure Notes unavailable</h2><p id="unavailable-text"></p><a href="./index.html">Return to SmartSplit</a></section>
+<section id="locked" hidden class="access-card">
+<h2 id="access-title">Unlock vault</h2><p id="access-description"></p>
+<form id="access-form" autocomplete="off"><label for="master">Master password</label><input id="master" type="password" minlength="1" maxlength="1024" autocomplete="off" required><div id="confirm-row" hidden><label for="confirm-master">Confirm master password</label><input id="confirm-master" type="password" maxlength="1024" autocomplete="off"></div><button id="access-action" type="submit">Unlock</button></form>
+<p class="hint">Your master password is separate from your SmartSplit sign-in. If you forget it, your encrypted notes cannot be recovered. Keep a safe copy of the encrypted backup.</p>
+<div class="access-tools"><button id="restore" class="secondary" hidden>Restore encrypted backup</button><button id="cancel-restore" class="secondary" hidden>Cancel restore</button><button id="backup-locked" class="secondary" hidden>Download encrypted backup</button></div>
+</section>
+<section id="workspace" hidden>
+<div class="toolbar"><div><h2>Your notes <span id="count" class="count"></span></h2><p class="hint">Note contents and passwords stay hidden until you open a note.</p></div><div class="tools"><button id="new-note">+ Add note</button><button id="copy-all" class="secondary">Copy all notes</button><button id="backup" class="secondary">Encrypted backup</button></div></div>
+<div class="search"><label for="search">Search notes</label><input id="search" type="search" placeholder="Search titles, usernames or note text" autocomplete="off"></div>
+<div class="workspace-grid"><div id="note-list" class="note-list"></div><article id="editor" hidden><h3 id="editor-title">Add note</h3><form id="note-form" autocomplete="off">
+<label for="note-title">Title</label><input id="note-title" maxlength="120" required autocomplete="off">
+<label for="note-body">Note</label><textarea id="note-body" maxlength="6000" rows="6" autocomplete="off" spellcheck="false"></textarea>
+<details id="credential-fields"><summary>Username and password (optional)</summary>
+<label for="note-username">Username</label><input id="note-username" maxlength="500" autocomplete="off" spellcheck="false">
+<label for="note-password">Password</label><div class="password-row"><input id="note-password" type="password" maxlength="1000" autocomplete="off" spellcheck="false"><button type="button" id="reveal" class="secondary" aria-pressed="false">Show</button></div></details>
+<div class="editor-actions"><button id="save-note" type="submit">Save note</button><button type="button" id="cancel-edit" class="secondary">Close</button><button type="button" id="copy-note" class="secondary" hidden>Copy note</button><button type="button" id="delete-note" class="danger" hidden>Delete note</button></div></form></article></div>
+<div class="security-footer"><strong>Privacy</strong><p>Vault locks after 5 minutes without interaction, when you leave the page, or switch tabs. Clipboard contents may be retained by your operating system or clipboard history. For important account passwords, consider a dedicated audited password manager.</p></div>
+</section>
+<input id="restore-file" type="file" accept=".json,application/json" hidden>
+</main><script type="module" src="./notes.js?v=85026"></script></body></html>
