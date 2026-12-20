@@ -1,11 +1,17 @@
+import {canUseDevicePIN,validatePIN,validatePinRecord,enrollDevicePIN,unlockDevicePIN} from './notes-pin.js?v=85027';
 import {createVault,unlockVault,encryptNotes,validateEnvelope,validateNotes} from './notes-crypto.js?v=85026';
 const $=id=>document.getElementById(id), SESSION='ssSecureNotesAccount',PREFIX='ssSecureNotes:v1:',IDLE=5*60*1000;
-let account='',storageKey='',raw=null,restoreEnvelope=null,key=null,salt=null,notes=[],editing=null,epoch=0,busy=false,idleTimer=null;
+let account='',storageKey='',pinStorageKey='',pinController=null,raw=null,restoreEnvelope=null,key=null,salt=null,notes=[],editing=null,epoch=0,busy=false,idleTimer=null;
 const setMsg=(message='',error=false)=>{$('message').textContent=message;$('message').dataset.error=String(error);};
 const available=()=>!!key;
 function getStored(){return localStorage.getItem(storageKey);}
-function setBusy(value){busy=value;for(const id of ['access-action','restore','cancel-restore','backup-locked','save-note','delete-note','copy-note','copy-all','backup','new-note','cancel-edit'])$(id).disabled=value;}
+function setBusy(value){busy=value;for(const id of ['access-action','restore','cancel-restore','backup-locked','save-note','delete-note','copy-note','copy-all','backup','new-note','cancel-edit','pin-unlock','use-master','manage-pin','save-pin','remove-pin','close-pin'])$(id).disabled=value;}
 function unavailable(message){$('unavailable-text').textContent=message;$('unavailable').hidden=false;$('locked').hidden=true;$('workspace').hidden=true;$('lock').hidden=true;$('vault-state').textContent='Unavailable';}
+function getPIN(){
+ try{if(!raw||!pinStorageKey)return null;const pin=validatePinRecord(JSON.parse(localStorage.getItem(pinStorageKey)));return pin.vaultSalt===validateEnvelope(JSON.parse(raw)).salt?pin:null;}catch{return null;}
+}
+function clearPINSettings(){ $('pin-setup-form').reset();$('pin-settings').hidden=true;$('quick-pin').value='';}
+function showMaster(){ $('pin-access-form').hidden=true;$('access-form').hidden=false;$('quick-pin').value='';$('access-description').textContent='Enter your master password to access your encrypted notes.';$('master').focus(); }
 function refreshLocked(){
  $('workspace').hidden=true;$('locked').hidden=false;$('lock').hidden=true;$('vault-state').textContent='Locked';
  const creating=raw===null&&!restoreEnvelope;
@@ -14,16 +20,19 @@ function refreshLocked(){
  $('access-action').textContent=restoreEnvelope?'Restore vault':creating?'Create vault':'Unlock';
  $('confirm-row').hidden=!creating;$('confirm-master').required=creating;$('master').minLength=creating?16:1;
  $('restore').hidden=raw!==null||!!restoreEnvelope;$('cancel-restore').hidden=!restoreEnvelope;$('backup-locked').hidden=raw===null;
+ const quick=!creating&&!restoreEnvelope&&!!getPIN()&&canUseDevicePIN();
+ $('pin-access-form').hidden=!quick;$('access-form').hidden=quick;$('quick-pin').value='';
+ if(quick)$('access-description').textContent='Enter your 6-digit PIN and confirm device verification, or use your master password.';
 }
 function concealPassword(){$('note-password').type='password';$('reveal').textContent='Show';$('reveal').setAttribute('aria-pressed','false');}
 function clearEditor(){editing=null;$('note-form').reset();concealPassword();$('credential-fields').open=false;$('editor').hidden=true;$('copy-note').hidden=true;$('delete-note').hidden=true;}
 function clearMaster(){ $('master').value='';$('confirm-master').value='';}
 function resetIdle(){clearTimeout(idleTimer);if(key)idleTimer=setTimeout(()=>lock('Vault locked after 5 minutes of inactivity.'),IDLE);}
 function lock(message='Vault locked.'){
- epoch++;key=null;salt=null;notes=[];restoreEnvelope=null;clearTimeout(idleTimer);clearMaster();clearEditor();$('search').value='';$('note-list').replaceChildren();$('count').textContent='';$('restore-file').value='';setBusy(false);
+ epoch++;pinController?.abort();pinController=null;clearPINSettings();key=null;salt=null;notes=[];restoreEnvelope=null;clearTimeout(idleTimer);clearMaster();clearEditor();$('search').value='';$('note-list').replaceChildren();$('count').textContent='';$('restore-file').value='';setBusy(false);
  try{raw=getStored();refreshLocked();setMsg(message);}catch{unavailable('Device storage is unavailable.');}
 }
-function showVault(result){key=result.key;salt=result.salt;notes=result.notes??[];restoreEnvelope=null;clearMaster();$('locked').hidden=true;$('workspace').hidden=false;$('lock').hidden=false;$('vault-state').textContent='Unlocked';render();resetIdle();}
+function showVault(result){key=result.key;salt=result.salt;notes=result.notes??[];restoreEnvelope=null;clearMaster();clearPINSettings();$('locked').hidden=true;$('workspace').hidden=false;$('lock').hidden=false;$('vault-state').textContent='Unlocked';render();resetIdle();}
 function run(fn){
  if(busy)return;
  const generation=epoch;setBusy(true);
@@ -34,7 +43,7 @@ async function persist(envelope,g,expected){
  const write=()=>{ensureGeneration(g);if(getStored()!==expected)throw Error('Vault changed in another window. Lock and reopen it before saving.');const next=JSON.stringify(validateEnvelope(envelope));localStorage.setItem(storageKey,next);raw=next;};
  if(navigator.locks?.request)await navigator.locks.request(storageKey,{mode:'exclusive'},write);else write();
 }
-function renderButtons(){if(!key)return;$('copy-all').disabled=busy||notes.length===0;$('new-note').disabled=busy||notes.length>=200;}
+function renderButtons(){if(!key)return;const pin=getPIN();$('manage-pin').textContent=pin?'Manage PIN':'Set up 6-digit PIN';$('remove-pin').hidden=!pin;$('copy-all').disabled=busy||notes.length===0;$('new-note').disabled=busy||notes.length>=200;}
 function render(){
  if(!key)return;const query=$('search').value.trim().toLocaleLowerCase(),list=$('note-list');list.replaceChildren();
  const visible=notes.filter(n=>!query||[n.title,n.body,n.username].some(v=>v.toLocaleLowerCase().includes(query))).sort((a,b)=>b.updated.localeCompare(a.updated));
@@ -66,7 +75,7 @@ function downloadBackup(){
  catch(e){setMsg(e.message||'Unable to download backup.',true);}
 }
 function initialize(){
- try{account=sessionStorage.getItem(SESSION)||'';if(!account||account.length>256){unavailable('Open Secure Notes from the signed-in SmartSplit navigation menu.');return;}if(!globalThis.isSecureContext||!globalThis.crypto?.subtle){unavailable('This browser does not support secure encryption in the current context.');return;}storageKey=PREFIX+account;raw=getStored();refreshLocked();}
+ try{account=sessionStorage.getItem(SESSION)||'';if(!account||account.length>256){unavailable('Open Secure Notes from the signed-in SmartSplit navigation menu.');return;}if(!globalThis.isSecureContext||!globalThis.crypto?.subtle){unavailable('This browser does not support secure encryption in the current context.');return;}storageKey=PREFIX+account;pinStorageKey='ssSecureNotes:devicePIN:v1:'+account;raw=getStored();refreshLocked();}
  catch{unavailable('Device storage is unavailable. Please check browser storage permissions.');}
 }
 $('access-form').addEventListener('submit',e=>{e.preventDefault();if(busy||!storageKey)return;
@@ -97,7 +106,43 @@ $('restore').onclick=()=>{if(raw===null&&!busy)$('restore-file').click();};
 $('cancel-restore').onclick=()=>{restoreEnvelope=null;clearMaster();refreshLocked();setMsg('Restore cancelled.');};
 $('restore-file').onchange=()=>{const f=$('restore-file').files?.[0];$('restore-file').value='';if(!f||raw!==null)return;run(async g=>{if(f.size>3500000)throw Error('Encrypted backup is too large.');const parsed=validateEnvelope(JSON.parse(await f.text()));ensureGeneration(g);if(getStored()!==null)throw Error('An existing vault was found; it will not be overwritten.');restoreEnvelope=parsed;refreshLocked();setMsg('Backup selected. Enter its master password to restore.');});};
 for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{if(key)resetIdle();},{passive:true});
+// PIN quick unlock is separate from encrypted backups and never replaces the master password.
+$('use-master').onclick=showMaster;
+$('manage-pin').onclick=()=>{if(!available()||busy)return;$('pin-setup-form').reset();$('remove-pin').hidden=!getPIN();$('pin-settings').hidden=false;$('setup-master').focus();};
+$('close-pin').onclick=clearPINSettings;
+async function writePIN(record,g,expected){
+ const write=()=>{ensureGeneration(g);if(getStored()!==expected)throw Error('Vault changed in another window. Lock and reopen it.');if(record)localStorage.setItem(pinStorageKey,JSON.stringify(validatePinRecord(record)));else localStorage.removeItem(pinStorageKey);};
+ if(navigator.locks?.request)await navigator.locks.request(storageKey,{mode:'exclusive'},write);else write();
+}
+$('pin-setup-form').addEventListener('submit',e=>{
+ e.preventDefault();if(!available()||busy)return;
+ const master=$('setup-master').value,pin=$('new-pin').value,confirmation=$('confirm-pin').value,expected=raw;
+ $('pin-setup-form').reset();
+ run(async g=>{
+  validatePIN(pin);if(pin!==confirmation)throw Error('PINs do not match.');
+  if(!canUseDevicePIN())throw Error('This browser does not support device verification. Continue using your master password.');
+  const envelope=validateEnvelope(JSON.parse(expected));
+  await unlockVault(master,envelope);ensureGeneration(g);
+  const controller=new AbortController();pinController=controller;
+  try{const record=await enrollDevicePIN(master,pin,envelope.salt,controller.signal);ensureGeneration(g);await writePIN(record,g,expected);ensureGeneration(g);clearPINSettings();renderButtons();setMsg('6-digit PIN enabled. Device verification is required each time. Keep your master password for recovery.');resetIdle();}
+  finally{if(pinController===controller)pinController=null;}
+ });
+});
+$('remove-pin').onclick=()=>{if(!available()||busy||!confirm('Disable quick PIN unlock on this device? Your notes and master password will remain unchanged.'))return;
+ const expected=raw;run(async g=>{await writePIN(null,g,expected);ensureGeneration(g);clearPINSettings();renderButtons();setMsg('PIN disabled on this device.');});
+};
+$('pin-access-form').addEventListener('submit',e=>{
+ e.preventDefault();if(busy||!storageKey)return;const pin=$('quick-pin').value,record=getPIN(),expected=raw;$('quick-pin').value='';
+ run(async g=>{
+  if(!record)throw Error('PIN unlock is unavailable. Use your master password.');
+  const controller=new AbortController();pinController=controller;
+  try{const master=await unlockDevicePIN(record,pin,controller.signal);ensureGeneration(g);const result=await unlockVault(master,validateEnvelope(JSON.parse(expected)));ensureGeneration(g);
+   if(getStored()!==expected||JSON.stringify(getPIN())!==JSON.stringify(record))throw Error('Vault or PIN changed in another window. Reopen this page.');
+   showVault(result);setMsg('Vault unlocked with device verification.');}
+  finally{if(pinController===controller)pinController=null;}
+ });
+});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&storageKey)lock('Vault locked when you switched away.');});
 window.addEventListener('pagehide',()=>{if(storageKey)lock('Vault locked.');});
-window.addEventListener('storage',e=>{if(storageKey&&(e.key===storageKey||e.key===null))lock('Vault changed in another window. Unlock again.');});
+window.addEventListener('storage',e=>{if(storageKey&&(e.key===storageKey||e.key===pinStorageKey||e.key===null))lock('Vault changed in another window. Unlock again.');});
 initialize();
