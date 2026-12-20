@@ -868,7 +868,7 @@ refreshCommitDashboard();
 
 
 /* Export the latest loaded personal finance dashboard and full detail records. */
-const pfReportButton=document.createElement('button');pfReportButton.type='button';pfReportButton.id='pfExportDetailedReport';pfReportButton.textContent='↓ Export detailed report (Excel CSV)';
+const pfReportButton=document.createElement('button');pfReportButton.type='button';pfReportButton.id='pfExportDetailedReport';pfReportButton.textContent='↓ Export smart report (Excel)';
 const pfReportStatus=document.createElement('small');pfReportStatus.id='pfReportStatus';pfReportStatus.setAttribute('role','status');
 const pfReportTool=document.createElement('div');pfReportTool.className='pfReportTool';pfReportTool.append(pfReportButton,pfReportStatus);pfActions.after(pfReportTool);
 const pfReportStyle=document.createElement('style');pfReportStyle.textContent='.ssCompactFinance .pfReportTool{margin:5px 0}.ssCompactFinance .pfReportTool button{width:100%;margin:0!important;min-height:36px!important;background:transparent;color:var(--ss-accent,#087d62);border:1px solid var(--ss-border,#b8d5ca);font-size:12px!important;padding:5px 10px!important;border-radius:9px}.ssDark .ssCompactFinance .pfReportTool button{color:#a7e5cf}.pfReportTool small{display:block;margin-top:4px}.pfReportTool small:empty{display:none}';document.head.append(pfReportStyle);
@@ -946,11 +946,14 @@ function pfDetailedReport(){
   }
   if(!groupIncomplete){for(const [currency,amount] of groupTotals)add('Group receivable totals',today,currency,'Total owed to you','','Outstanding',money(amount),'Not included in personal income or expected funds');const converted=frDashboardTotal([...groupTotals].map(([currency,amount])=>({currency,amount,state:'pending'})),c,pfFx,pfFxError);summary('Group money to receive',converted.total,'Shared ledger only; separate from expected friend funds.',converted.total===null?'FX unavailable':converted.foreign?'Estimated FX':'');}
   else add('Group receivable totals',today,'','Group totals unavailable','','Loading',null,'One or more shared group balances are still loading');
-  return '\uFEFF'+rows.map(row=>row.map(pfCsvCell).join(',')).join('\r\n')+'\r\n';
+  return rows;
 }
-pfReportButton.onclick=()=>{
+pfReportButton.onclick=async()=>{
+  const uid=user?.uid;pfReportButton.disabled=true;pfReportStatus.textContent='Preparing workbook…';
   try{
-    const csv=pfDetailedReport(),file=new Blob([csv],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(file);
-    const link=document.createElement('a');link.href=url;link.download='SmartSplit_Detailed_Report_'+$('pfMonth').value+'_'+$('pfCurrency').value+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);pfReportStatus.textContent='Report prepared from the latest loaded records.';
-  }catch(e){pfReportStatus.textContent=e.message||'Unable to export the report.';}
+    const {createSmartWorkbook}=await import('./report-export.js?v=85015');
+    if(!uid||user?.uid!==uid)throw Error('Your account changed. Please try again.');
+    const rows=pfDetailedReport(),bytes=createSmartWorkbook(rows),file=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(file);
+    const link=document.createElement('a');link.href=url;link.download='SmartSplit_Financial_Report_'+$('pfMonth').value+'_'+$('pfCurrency').value+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);pfReportStatus.textContent='Excel report prepared from the latest loaded records.';
+  }catch(e){pfReportStatus.textContent=e.message||'Unable to export the report.';}finally{pfReportButton.disabled=false;}
 };
