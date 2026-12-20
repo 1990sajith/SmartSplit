@@ -24,9 +24,9 @@ function styles(){
   const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>',...['174B45','E4F3EF','FBE9E6','FFF1D7','F2F7F6','E9EAF9','D5EDEC'].map(solid)];
   const style=(f=0,fill=0,num=0,align='left',wrap=false,border=0)=>'<xf numFmtId="'+num+'" fontId="'+f+'" fillId="'+fill+'" borderId="'+border+'" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1" applyBorder="1"><alignment horizontal="'+align+'" vertical="center"'+(wrap?' wrapText="1"':'')+'/></xf>';
   const xfs=[
-    style(),style(1,0,0,'left',false,1),style(6,0,0,'left',true),style(2,2),style(3,3),style(3,3,164,'right'),style(4,4,164,'right'),style(2,2,0,'center',true),style(0,6,0,'left',true),style(0,0,164,'right'),style(0,6,164,'right'),style(5,5,0,'center'),style(4,4,0,'center'),style(3,3,0,'center'),style(6,6,0,'center'),style(0,0,165,'center'),style(6,0,0,'left',true),style(8,0,0,'left'),style(7,2,164,'right'),style(6,6,0,'right'),style(3,8,0,'left'),style(0,6,165,'center'),style(3,7,164,'right'),style(0,0,0,'left',true),style(3,3,0,'right'),style(3,7,0,'left'),style(4,4,0,'left'),style(2,2,0,'left',true)
+    style(),style(1,0,0,'left',false,1),style(6,0,0,'left',true),style(2,2),style(3,3),style(3,3,164,'right'),style(4,4,164,'right'),style(2,2,0,'center',true),style(0,6,0,'left',true),style(0,0,164,'right'),style(0,6,164,'right'),style(5,5,0,'center'),style(4,4,0,'center'),style(3,3,0,'center'),style(6,6,0,'center'),style(0,0,165,'center'),style(6,0,0,'left',true),style(8,0,0,'left'),style(7,2,164,'right'),style(6,6,0,'right'),style(3,8,0,'left'),style(0,6,165,'center'),style(3,7,164,'right'),style(0,0,0,'left',true),style(3,3,0,'right'),style(3,7,0,'left'),style(4,4,0,'left'),style(2,2,0,'left',true),style(7,2,0,'center'),style(3,3,9,'center'),style(8,0,0,'center',true),style(3,7,0,'center'),style(0,0,0,'center',true)
   ];
-  return header+'<styleSheet xmlns="'+NS+'"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00;[Red](#,##0.00);0.00"/><numFmt numFmtId="165" formatCode="dd-mmm-yyyy"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9FC8C0"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  return header+'<styleSheet xmlns="'+NS+'"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00;[Red](#,##0.00);0.00"/><numFmt numFmtId="165" formatCode="dd-mmm-yyyy"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9FC8C0"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="5">'+[['174B45','E4F3EF'],['526966','F2F7F6'],['80591A','FFF1D7'],['315A93','E9EAF9'],['923B32','FBE9E6']].map(([fg,bg])=>'<dxf><font><b/><color rgb="FF'+fg+'"/></font>'+solid(bg)+'</dxf>').join('')+'</dxfs></styleSheet>';
 }
 const cell=(v,s=0,f)=>({v,s,f});
 function sheet(name,widths){return {name,widths,rows:new Map(),merges:[],links:[],freeze:0,filter:null};}
@@ -48,10 +48,11 @@ function table(sh,records,headers,withSection=false){
   if(records.length)sh.filter='B5:'+col(last)+(records.length+5);else{merge(sh,6,2,last,'No records in this export.',16);height(sh,6,22);}
 }
 function xmlSheet(sh){
-  const cellXml=(r,c,x)=>{const a=col(c)+r,attr=' r="'+a+'" s="'+x.s+'"';if(x.f&&typeof x.v==='number')return '<c'+attr+'><f>'+xml(x.f)+'</f><v>'+x.v+'</v></c>';if(typeof x.v==='number'&&Number.isFinite(x.v))return '<c'+attr+'><v>'+x.v+'</v></c>';if(x.v===null||x.v===undefined||x.v==='')return '<c'+attr+'/>';return '<c'+attr+' t="inlineStr"><is><t xml:space="preserve">'+xml(x.v)+'</t></is></c>';};
+  const cellXml=(r,c,x)=>{const a=col(c)+r,attr=' r="'+a+'" s="'+x.s+'"';if(x.f&&typeof x.v==='string')return '<c'+attr+' t="str"><f>'+xml(x.f)+'</f><v>'+xml(x.v)+'</v></c>';if(x.f&&typeof x.v==='number')return '<c'+attr+'><f>'+xml(x.f)+'</f><v>'+x.v+'</v></c>';if(typeof x.v==='number'&&Number.isFinite(x.v))return '<c'+attr+'><v>'+x.v+'</v></c>';if(x.v===null||x.v===undefined||x.v==='')return '<c'+attr+'/>';return '<c'+attr+' t="inlineStr"><is><t xml:space="preserve">'+xml(x.v)+'</t></is></c>';};
+  const pane=sh.freeze?(sh.freezeColumns?'<pane xSplit="'+sh.freezeColumns+'" ySplit="'+sh.freeze+'" topLeftCell="'+col(sh.freezeColumns+1)+(sh.freeze+1)+'" activePane="bottomRight" state="frozen"/><selection pane="topRight"/><selection pane="bottomLeft"/><selection pane="bottomRight" activeCell="'+col(sh.freezeColumns+1)+(sh.freeze+1)+'" sqref="'+col(sh.freezeColumns+1)+(sh.freeze+1)+'"/>':'<pane ySplit="'+sh.freeze+'" topLeftCell="A'+(sh.freeze+1)+'" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B'+(sh.freeze+1)+'" sqref="B'+(sh.freeze+1)+'"/>'):'<selection activeCell="B2" sqref="B2"/>';
   const rows=[...sh.rows].sort((a,b)=>a[0]-b[0]).map(([r,row])=>'<row r="'+r+'" ht="'+row.height+'" customHeight="1">'+[...row.cells].sort((a,b)=>a[0]-b[0]).map(([c,x])=>cellXml(r,c,x)).join('')+'</row>').join('');
   const cols=sh.widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
-  return header+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView showGridLines="0" workbookViewId="0">'+(sh.freeze?'<pane ySplit="'+sh.freeze+'" topLeftCell="A'+(sh.freeze+1)+'" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="B'+(sh.freeze+1)+'" sqref="B'+(sh.freeze+1)+'"/>':'<selection activeCell="B2" sqref="B2"/>')+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="14"/><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData>'+(sh.filter?'<autoFilter ref="'+sh.filter+'"/>':'')+(sh.merges.length?'<mergeCells count="'+sh.merges.length+'">'+sh.merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>':'')+(sh.links.length?'<hyperlinks>'+sh.links.map(([ref,to])=>'<hyperlink ref="'+ref+'" location="'+xml(to)+'"/>').join('')+'</hyperlinks>':'')+'<pageMargins left="0.25" right="0.25" top="0.25" bottom="0.25" header="0.1" footer="0.1"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  return header+'<worksheet xmlns="'+NS+'"><sheetViews><sheetView showGridLines="0" workbookViewId="0">'+pane+'</sheetView></sheetViews><sheetFormatPr defaultRowHeight="14"/><cols>'+cols+'</cols><sheetData>'+rows+'</sheetData>'+(sh.filter?'<autoFilter ref="'+sh.filter+'"/>':'')+(sh.merges.length?'<mergeCells count="'+sh.merges.length+'">'+sh.merges.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>':'')+(sh.conditions||[]).map(([ref,a,rules],j)=>'<conditionalFormatting sqref="'+ref+'">'+rules.map(([label,idx],i)=>'<cfRule type="expression" dxfId="'+idx+'" priority="'+(j*10+i+1)+'"><formula>'+xml(a+'="'+label+'"')+'</formula></cfRule>').join('')+'</conditionalFormatting>').join('')+(sh.validations?.length?'<dataValidations count="'+sh.validations.length+'">'+sh.validations.map(([ref,values])=>'<dataValidation type="list" allowBlank="0" showErrorMessage="1" sqref="'+ref+'"><formula1>'+xml('"'+values.join(',')+'"')+'</formula1></dataValidation>').join('')+'</dataValidations>':'')+(sh.links.length?'<hyperlinks>'+sh.links.map(([ref,to])=>'<hyperlink ref="'+ref+'" location="'+xml(to)+'"/>').join('')+'</hyperlinks>':'')+'<pageMargins left="0.25" right="0.25" top="0.25" bottom="0.25" header="0.1" footer="0.1"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
 }
 const general=['Date / month','Currency','Description','Category / reference','Status','Amount','Notes'];
 const detailWidths=[2,19,12,37,30,17,18,66];
@@ -114,60 +115,140 @@ function packageWorkbook(tabs){
   return zip(files);
 }
 
-/* Daily task workbook. Receives only the signed-in account's locally loaded tasks. */
+/* Daily task workbook: private offline export, linked by task identifier. */
 export function createTaskWorkbook(tasks,asOf,exportedAt=new Date().toISOString()){
  const statuses=['To do','In progress','Waiting','Completed','Cancelled'],priorities=['Urgent','High','Normal','Low'];
  const active=t=>!['Completed','Cancelled'].includes(t.status);
- const pending=tasks.filter(active),due=t=>active(t)&&!!t.due&&t.due===asOf,late=t=>active(t)&&!!t.due&&t.due<asOf,follow=t=>active(t)&&!!t.follow&&t.follow<=asOf;
- const count=f=>tasks.filter(f).length, st=s=>s==='Completed'?13:s==='Cancelled'?14:s==='Waiting'?11:s==='In progress'?25:0,pr=s=>s==='Urgent'?12:s==='High'?11:0;
+ const late=t=>active(t)&&!!t.due&&t.due<asOf, due=t=>active(t)&&t.due===asOf, follow=t=>active(t)&&!!t.follow&&t.follow<=asOf;
+ const count=f=>tasks.filter(f).length, st=s=>s==='Completed'?13:s==='Cancelled'?14:s==='Waiting'?11:s==='In progress'?31:14,pr=s=>s==='Urgent'?12:s==='High'?11:14;
  const schedule=t=>!active(t)?t.status:late(t)?'Overdue':due(t)?'Due today':!t.due?'No due date':'Upcoming';
  const order=(a,b)=>Number(active(b))-Number(active(a))||Number(late(b))-Number(late(a))||Number(follow(b))-Number(follow(a))||priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999')||String(a.title).localeCompare(String(b.title));
- const rows=tasks.slice().sort(order).map((t,i)=>({...t,reportId:'T-'+String(i+1).padStart(3,'0')}));
- const dashboard=sheet('Dashboard',[2,15,46,17,15,22,17,17]);
- const register=sheet('Task register',[2,12,52,18,22,17,14,16,16,16,17,48,23,15,12,16,55,28,28]);
- const owners=sheet('Workload',[2,30,17,15,15,16,16,17,17,17]);
- const history=sheet('Follow-up history',[2,12,50,22,28,90]);
- const checklist=sheet('Checklists',[2,12,50,16,65,17]);
- const tabs=[dashboard,register,owners,history,checklist];
- const head=(sh,r,h)=>{h.forEach((v,i)=>put(sh,r,i+2,v,7));height(sh,r,28);};
- const info=(sh,name,last,sub)=>title(sh,name,last,sub);
- const putRow=(sh,r,values,styles=[],h=22)=>{values.forEach((v,i)=>put(sh,r,i+2,v,styles[i]??(r%2===0?8:23)));height(sh,r,h);};
- const detail=(sh,headers,records,heights)=>{head(sh,5,headers);sh.freeze=5;if(records.length){records.forEach((v,i)=>putRow(sh,6+i,v.values,v.styles,heights?.(v)||v.height||22));sh.filter='B5:'+col(headers.length+1)+(5+records.length);}else{merge(sh,6,2,headers.length+1,'No records in this export.',16);height(sh,6,22);}};
- const styleDate=(d)=>d?15:23;
- const wrapped=(s,width)=>Math.max(1,String(s||'').split('\n').reduce((n,x)=>n+Math.max(1,Math.ceil(x.length/width)),0));
- const titleHeight=t=>Math.max(23,15*wrapped(t.title,49));
- const reportDate=dateValue(asOf);
- info(register,'SmartSplit task register',19,'Task register | All tasks as of '+asOf+' | Source: SmartSplit device export');
- const records=rows.map(t=>({values:[t.reportId,t.title,t.project,t.owner,t.status,t.priority,dateValue(t.start),dateValue(t.due),dateValue(t.follow),schedule(t),t.next,t.reference,t.category,t.time,dateValue(t.completed),t.details,t.created,t.updated],styles:[17,23,23,23,st(t.status)||23,pr(t.priority)||23,styleDate(t.start),styleDate(t.due),styleDate(t.follow),late(t)?12:due(t)?11:st(t.status)||23,23,23,23,23,styleDate(t.completed),23,23,23],height:Math.max(titleHeight(t),15*wrapped(t.next,45),15*wrapped(t.details,52))}));
- detail(register,['Task ID','Task / description','Project','Responsible','Status','Priority','Start date','Due date','Follow-up date','Schedule','Next action','Reference','Category','Due time','Completed date','Details / pending issues','Created (UTC)','Updated (UTC)'],records);
- info(owners,'Responsible person and project workload',10,'Workload | Names are grouped exactly as entered | Complete and cancelled tasks retained in totals');
- const groupRecords=(key)=>[...new Set(rows.map(x=>x[key]||'Not assigned'))].sort().map(label=>{const group=rows.filter(x=>(x[key]||'Not assigned')===label);const open=group.filter(active);return [label,group.length,open.length,open.filter(x=>x.status==='To do').length,open.filter(x=>x.status==='In progress').length,open.filter(x=>x.status==='Waiting').length,open.filter(late).length,open.filter(follow).length,group.filter(x=>x.status==='Completed').length];}).sort((a,b)=>b[2]-a[2]||a[0].localeCompare(b[0]));
- const groupHead=['Responsible / project','Total','Open','To do','In progress','Waiting','Overdue','Follow-up due','Completed'];
- band(owners,5,10,'By responsible person');head(owners,6,groupHead);let gr=7;
- for(const row of groupRecords('owner'))putRow(owners,gr++,row,[23,24,24,24,24,24,row[6]?12:24,row[7]?11:24,24],22);
- band(owners,gr+1,10,'By project');head(owners,gr+2,groupHead);gr+=3;
- for(const row of groupRecords('project'))putRow(owners,gr++,row,[23,24,24,24,24,24,row[6]?12:24,row[7]?11:24,24],22);owners.freeze=6;
- info(history,'Task follow-up history',6,'Follow-up history | All recorded notes and status changes, newest first per task');
- detail(history,['Task ID','Task / description','Responsible','Recorded at (UTC)','Update or follow-up note'],rows.flatMap(t=>(t.history||[]).map(h=>({values:[t.reportId,t.title,t.owner,h.at,h.message],styles:[17,23,23,23,23],height:Math.max(titleHeight(t),15*wrapped(h.message,87))}))));
- info(checklist,'Task checklists',6,'Checklists | Individual items and completion status');
- detail(checklist,['Task ID','Task / description','Item no.','Checklist item','Status'],rows.flatMap(t=>(t.checklist||[]).map((c,i)=>({values:[t.reportId,t.title,i+1,c.text,c.done?'Completed':'Open'],styles:[17,23,24,23,c.done?13:11],height:Math.max(titleHeight(t),15*wrapped(c.text,62))}))));
- info(dashboard,'SmartSplit task and follow-up dashboard',8,'Dashboard | Report date: '+asOf+' | All tasks on this device, not only the current filter');
- const kpi=(r,first,last,label,n,style=20)=>{merge(dashboard,r,first,last,label,style);merge(dashboard,r+1,first,last,n,style===26?12:13);height(dashboard,r,20);height(dashboard,r+1,25);};
- kpi(5,2,3,'Total tasks',tasks.length);kpi(5,4,5,'Open tasks',pending.length);kpi(5,6,8,'Completed',count(t=>t.status==='Completed'));
- kpi(8,2,3,'Due today',count(due),25);kpi(8,4,5,'Overdue',count(late),26);kpi(8,6,8,'Follow-up due',count(follow),25);
- band(dashboard,11,8,'Task status and priority');head(dashboard,12,['Status','Count','Priority','Open count','Schedule / follow-up','','Count']);merge(dashboard,12,6,7,'Schedule / follow-up',7);
- const statusLabels=statuses.map(x=>[x,count(t=>t.status===x)]);
- const other=[['Due in next 7 days',count(t=>active(t)&&!!t.due&&t.due>asOf&&dateValue(t.due)<=reportDate+7)],['No due date',count(t=>active(t)&&!t.due)],['No follow-up date',count(t=>active(t)&&!t.follow)],['Follow-up scheduled',count(t=>active(t)&&!!t.follow)],['Completed rate',tasks.length?count(t=>t.status==='Completed')/tasks.length:0]];
- for(let i=0;i<5;i++){const r=13+i,[ss,n]=statusLabels[i];put(dashboard,r,2,ss,st(ss)||23);put(dashboard,r,3,n,24);if(i<4){put(dashboard,r,4,priorities[i],pr(priorities[i])||23);put(dashboard,r,5,count(t=>active(t)&&t.priority===priorities[i]),24);}merge(dashboard,r,6,7,other[i][0],23);put(dashboard,r,8,i===4?(tasks.length?Math.round(other[i][1]*100)+'%':'N/A'):other[i][1],24);height(dashboard,r,20);}
- band(dashboard,19,8,'Open tasks requiring attention');head(dashboard,20,['Task ID','Task / description','Status','Priority','Responsible','Due date','Follow-up date']);
- let dr=21;for(const t of rows.filter(active).slice(0,20)){putRow(dashboard,dr++,[t.reportId,t.title,t.status,t.priority,t.owner,dateValue(t.due),dateValue(t.follow)],[17,23,st(t.status)||23,pr(t.priority)||23,23,styleDate(t.due),styleDate(t.follow)],Math.max(23,15*wrapped(t.title,42),15*wrapped(t.owner,20)));}
- if(dr===21){merge(dashboard,dr++,2,8,'No open tasks.',16);}
- if(pending.length>20){merge(dashboard,dr++,2,8,'Showing first 20 open tasks by urgency and due date. See Task register for all '+pending.length+'.',16);height(dashboard,dr-1,24);}
- band(dashboard,++dr,8,'Workload by responsible person');head(dashboard,++dr,['Responsible','Total tasks','Open','To do','In progress','Overdue','Follow-up due']);dr++;
- const workload=groupRecords('owner');for(const v of workload.slice(0,15)){putRow(dashboard,dr++,[v[0],v[1],v[2],v[3],v[4],v[6],v[7]],[23,24,24,24,24,v[6]?12:24,v[7]?11:24],22);}
- if(workload.length>15){merge(dashboard,dr++,2,8,'See Workload for all responsible people and projects.',16);}
- band(dashboard,++dr,8,'Detailed worksheets');dr++;
- for(const sh of tabs.slice(1)){merge(dashboard,dr,2,8,sh.name+' – open worksheet',17);dashboard.links.push(['B'+dr,"'"+sh.name+"'!B2"]);height(dashboard,dr++,21);}
- merge(dashboard,dr++,2,8,'Snapshot exported '+exportedAt+' (UTC). Follow-up counts include dates on or before the report date; missing dates are shown separately.',16);height(dashboard,dr-1,28);
+ // Stable source IDs; extend prefix when necessary to avoid collisions.
+ const used=new Set();
+ const rows=tasks.slice().sort(order).map((t,i)=>{
+   const raw=String(t.id||'');const key=raw.replace(/[^a-z0-9]/gi,'').toUpperCase()||String(i+1).padStart(3,'0');
+   let n=10,reportId=/^T-\d+$/.test(raw)?raw:'T-'+key.slice(0,n);
+   while(used.has(reportId)&&n<key.length)reportId='T-'+key.slice(0,++n);
+   let suffix=1,base=reportId;while(used.has(reportId))reportId=base+'-'+(++suffix);
+   used.add(reportId);return {...t,reportId};
+ });
+ const dashboard=sheet('Dashboard',[2,17,35,17,17,24,17,17]);
+ const register=sheet('Task register',[2,17,47,16,22,17,13,16,16,16,17,17]);
+ const details=sheet('Task details',[2,17,43,24,70,17,17]);
+ const activities=sheet('Task activities',[2,17,38,23,18,29,62,18,17]);
+ const workload=sheet('Workload',[2,34,13,13,13,15,15,15,17,15,15]);
+ const tabs=[dashboard,register,details,activities,workload];
+ const head=(sh,r,h)=>{h.forEach((v,i)=>put(sh,r,i+2,v,7));height(sh,r,30);};
+ const putRow=(sh,r,values,sty=[])=>{
+   values.forEach((v,i)=>put(sh,r,i+2,v,sty[i]??(r%2===0?8:23)));
+   // Measure each logical line conservatively so long notes remain legible.
+   const lines=values.map((v,i)=>String(v??'').split(/\r?\n/).reduce((n,x)=>n+Math.max(1,Math.ceil(x.length/Math.max(7,(sh.widths[i+1]||20)*0.86))),0));
+   height(sh,r,Math.min(409,Math.max(25,Math.max(...lines)*14+8)));
+ };
+ const setup=(sh,caption,sub,headers,records)=>{
+   title(sh,caption,headers.length+1,sub);head(sh,5,headers);sh.freeze=5;sh.freezeColumns=3;
+   if(records.length)sh.filter='B5:'+col(headers.length+1)+(5+records.length);
+   else{merge(sh,7,2,headers.length+1,'No records in this export.',16);height(sh,7,24);}
+ };
+ const nav=(sh,r,c,target,label='Dashboard')=>{put(sh,r,c,label,17);sh.links.push([col(c)+r,"'"+target+"'!B2"]);};
+ const range=(sheetName,c,len)=>"'"+sheetName+"'!$"+c+"$6:$"+c+"$"+Math.max(6,len+5);
+ const idRange=range('Task register','B',rows.length);
+ const link=(sh,r,c,target,len,label,idCell='B'+r)=>{
+   put(sh,r,c,label,30,'IFERROR(HYPERLINK("#\''+target+'\'!B"&(MATCH('+idCell+','+range(target,'B',len)+',0)+5),"'+label+'"),"Not found")');
+ };
+ const dateStyle=(v,r)=>v?(r%2===0?21:15):(r%2===0?8:23);
+ const df=(v)=>dateValue(v);
+ const detailsRows=rows.flatMap(t=>[
+   ['Category',t.category],['Reference',t.reference],['Start date',t.start],['Next action',t.next],
+   ['Details / pending issues',t.details],['Created (UTC)',t.created],['Updated (UTC)',t.updated],
+   ['Due time',t.time],['Completed date',t.completed],['Source task ID',t.id]
+ ].flatMap(([field,value])=>{
+   const val=String(value??'');
+   // Long notes get continuation lines rather than being clipped at Excel's 409-point height limit.
+   const parts=val.match(/[\s\S]{1,900}/g)||[''];
+   return parts.map((part,i)=>({t,field:i?field+' (continued)':field,value:part}));
+ }));
+ const act=[];
+ for(const t of rows){
+   // Context anchor ensures that every task has a destination, even before updates.
+   act.push({t,type:'Task summary',date:t.created||'',note:'Task record — see linked details',state:t.status});
+   if(t.next)act.push({t,type:'Next action',date:t.follow||t.due||'',note:t.next,state:active(t)?'Open':t.status});
+   (t.history||[]).forEach(h=>act.push({t,type:'History / follow-up',date:h.at,note:h.message,state:'Recorded'}));
+   (t.checklist||[]).forEach((c,i)=>act.push({t,type:'Checklist '+(i+1),date:'',note:c.text,state:c.done?'Completed':'Open'}));
+ }
+ const rHeaders=['Task ID','Task / description','Project','Responsible','Status','Priority','Due date','Follow-up date','Schedule','Details','Activities'];
+ setup(register,'Task register','All tasks • Filter any column • Select Details or Activities to jump to the matching task',rHeaders,rows);
+ if(rows.length){
+   register.validations=[['F6:F'+(rows.length+5),statuses],['G6:G'+(rows.length+5),priorities]];
+   register.conditions=[['F6:F'+(rows.length+5),'F6',[['Completed',0],['Cancelled',1],['Waiting',2],['In progress',3],['To do',1]]],['G6:G'+(rows.length+5),'G6',[['Urgent',4],['High',2],['Normal',1],['Low',1]]],['J6:J'+(rows.length+5),'J6',[['Overdue',4],['Due today',2],['Completed',0],['Upcoming',1],['Cancelled',1],['No due date',1]]]];
+ }
+ rows.forEach((t,i)=>{
+   const r=6+i;putRow(register,r,[t.reportId,t.title,t.project,t.owner,t.status,t.priority,df(t.due),df(t.follow),schedule(t),'View details','View activity'],[17,undefined,undefined,undefined,st(t.status),pr(t.priority),dateStyle(t.due,r),dateStyle(t.follow,r),late(t)?12:due(t)?11:14,30,30]);
+   put(register,r,10,schedule(t),late(t)?12:due(t)?11:14,'IF(OR(F'+r+'="Completed",F'+r+'="Cancelled"),F'+r+',IF(H'+r+'="","No due date",IF(H'+r+"<Dashboard!$C$4"+',"Overdue",IF(H'+r+'=Dashboard!$C$4,"Due today","Upcoming"))))');
+   link(register,r,11,'Task details',detailsRows.length,'View details');link(register,r,12,'Task activities',act.length,'View activity');
+ });
+ const dHeaders=['Task ID','Task / description','Field','Value / full note','Register','Activities'];
+ setup(details,'Task details','Grouped by Task ID • Filter to review one task • Full notes, references and dates',dHeaders,detailsRows);
+ detailsRows.forEach((a,i)=>{
+   const r=6+i,t=a.t,d=['Start date','Completed date'].includes(a.field)?df(a.value):a.value;
+   putRow(details,r,[t.reportId,t.title,a.field,d,'View task','View activity'],[17,undefined,20,typeof d==='number'?dateStyle(a.value,r):undefined,30,30]);
+   put(details,r,3,t.title,23,'IFERROR(INDEX('+range('Task register','C',rows.length)+',MATCH(B'+r+','+idRange+',0)),"")');
+   link(details,r,6,'Task register',rows.length,'View task');link(details,r,7,'Task activities',act.length,'View activity');
+ });
+ const aHeaders=['Task ID','Task / description','Responsible','Activity type','Date / time (UTC if timestamp)','Activity / action / note','Activity status','Register'];
+ setup(activities,'Task activities and follow-up log','One row per activity • Filter Task ID or Activity type • Task summary is a navigation anchor, not a history event',aHeaders,act);
+ act.forEach((a,i)=>{
+   const r=6+i,t=a.t,d=df(a.date);putRow(activities,r,[t.reportId,t.title,t.owner,a.type,d,a.note,a.state,'View task'],[17,undefined,undefined,undefined,typeof d==='number'?dateStyle(a.date,r):undefined,undefined,a.state==='Completed'?13:a.state==='Open'?11:14,30]);
+   put(activities,r,3,t.title,23,'IFERROR(INDEX('+range('Task register','C',rows.length)+',MATCH(B'+r+','+idRange+',0)),"")');
+   put(activities,r,4,t.owner||'',23,'IFERROR(IF(INDEX('+range('Task register','E',rows.length)+',MATCH(B'+r+','+idRange+',0))="","",INDEX('+range('Task register','E',rows.length)+',MATCH(B'+r+','+idRange+',0))),"")');
+   link(activities,r,9,'Task register',rows.length,'View task');
+ });
+ // Dashboard formulas use the whole exported register, not its visual filter.
+ const rr=c=>range('Task register',c,rows.length);
+ const nonblank=rr('B')+',"<>",';const open=rr('F')+',"<>Completed",'+rr('F')+',"<>Cancelled"';
+ const cf=(...criteria)=>'COUNTIFS('+nonblank+criteria.join(',')+')';
+ const oc=(...criteria)=>cf(open,...criteria);
+ const statusF=s=>cf(rr('F'),'"'+s+'"');
+ const priorityF=p=>oc(rr('G'),'"'+p+'"');
+ const dueF=oc(rr('H'),'Dashboard!$C$4'),lateF=oc(rr('H'),'">0"',rr('H'),'"<"&Dashboard!$C$4'),followF=oc(rr('I'),'">0"',rr('I'),'"<="&Dashboard!$C$4');
+ const openF=cf(open),totalF='COUNTA('+idRange+')',completeF=statusF('Completed');
+ title(dashboard,'SmartSplit | Task control dashboard',8,'All exported tasks • Change the report date to reassess due and follow-up counts');
+ put(dashboard,4,2,'Report date',20);put(dashboard,4,3,df(asOf),15);merge(dashboard,4,4,8,'Snapshot · '+exportedAt+' UTC',16);height(dashboard,4,24);
+ const kpi=(r,c1,c2,label,n,f,style=20)=>{merge(dashboard,r,c1,c2,label,style);merge(dashboard,r+1,c1,c2,n,28,f);height(dashboard,r,20);height(dashboard,r+1,29);};
+ kpi(6,2,3,'TOTAL TASKS',rows.length,totalF);kpi(6,4,5,'OPEN TASKS',count(active),openF);kpi(6,6,8,'COMPLETED',count(t=>t.status==='Completed'),completeF);
+ kpi(9,2,3,'DUE TODAY',count(due),dueF,25);kpi(9,4,5,'OVERDUE',count(late),lateF,26);kpi(9,6,8,'FOLLOW-UP DUE',count(follow),followF,25);
+ band(dashboard,12,8,'Status and priority overview');
+ head(dashboard,13,['Status','Count','Priority','Open count','Schedule / follow-up','','Count']);merge(dashboard,13,6,7,'Schedule / follow-up',7);
+ const other=[['Due in next 7 days',count(t=>active(t)&&t.due>asOf&&df(t.due)<=df(asOf)+7),oc(rr('H'),'">"&Dashboard!$C$4',rr('H'),'"<="&Dashboard!$C$4+7')],['No due date',count(t=>active(t)&&!t.due),oc(rr('H'),'""')],['No follow-up date',count(t=>active(t)&&!t.follow),oc(rr('I'),'""')],['Waiting',count(t=>t.status==='Waiting'),statusF('Waiting')],['Completion rate',rows.length?count(t=>t.status==='Completed')/rows.length:0,'IFERROR('+completeF+'/'+totalF+',0)']];
+ statuses.forEach((s,i)=>{const r=14+i;put(dashboard,r,2,s,st(s));put(dashboard,r,3,count(t=>t.status===s),24,statusF(s));if(i<4){put(dashboard,r,4,priorities[i],pr(priorities[i]));put(dashboard,r,5,count(t=>active(t)&&t.priority===priorities[i]),24,priorityF(priorities[i]));}merge(dashboard,r,6,7,other[i][0],23);put(dashboard,r,8,other[i][1],i===4?29:24,other[i][2]);height(dashboard,r,24);});
+ band(dashboard,20,8,'Open worksheets');
+ const navs=[['Task register','Monitor and filter all tasks'],['Task details','Full notes, references and next actions'],['Task activities','History, checklists and follow-up actions'],['Workload','Responsibility and project summaries']];
+ navs.forEach(([name,label],i)=>{let r=21+i;merge(dashboard,r,2,3,name+'  →',17);dashboard.links.push(['B'+r,"'"+name+"'!B2"]);merge(dashboard,r,4,8,label,23);height(dashboard,r,23);});
+ band(dashboard,26,8,'Priority action list · first 12 open tasks at export');
+ head(dashboard,27,['Task ID','Task / description','Status','Priority','Responsible','Due date','Follow-up']);
+ const pending=rows.filter(active);
+ pending.slice(0,12).forEach((t,i)=>{let r=28+i;putRow(dashboard,r,[t.reportId,t.title,t.status,t.priority,t.owner,df(t.due),df(t.follow)],[30,undefined,st(t.status),pr(t.priority),undefined,dateStyle(t.due,r),dateStyle(t.follow,r)]);link(dashboard,r,2,'Task register',rows.length,t.reportId);});
+ let dr=28+Math.min(pending.length,12);
+ merge(dashboard,dr,2,8,pending.length?'Action list is a snapshot. Open Task register for all '+pending.length+' open tasks and current edited values.':'No open tasks at export.',16);height(dashboard,dr,26);
+ // Workload grouping and formula counts by exact stored owner/project label.
+ title(workload,'Workload by responsible person and project',11,'Includes all statuses • Names grouped case-insensitively; combined names remain one assignment');
+ const wh=['Responsible / project','Total','Open','To do','In progress','Waiting','Overdue','Follow-up due','Completed','Cancelled'];
+ let wrow=5;
+ for(const [key,colName,label] of [['owner','E','By responsible person'],['project','D','By project']]){
+   band(workload,wrow++,11,label);head(workload,wrow++,wh);
+   const groups=[...new Map(rows.map(t=>[(t[key]||'').toLowerCase(),t[key]||''])).values()].sort((a,b)=>a.localeCompare(b));
+   for(const group of groups){
+     const r=wrow++,g=rows.filter(t=>(t[key]||'').toLowerCase()===group.toLowerCase()),gcount=fn=>g.filter(fn).length;
+     const crit=[rr(colName),group?'SUBSTITUTE(SUBSTITUTE(SUBSTITUTE(B'+r+',"~","~~"),"*","~*"),"?","~?")':'""'];const f=(...x)=>cf(...crit,...x);const o=(...x)=>f(open,...x);
+     const vals=[group||'(Not assigned)',g.length,gcount(active),gcount(t=>t.status==='To do'),gcount(t=>t.status==='In progress'),gcount(t=>t.status==='Waiting'),gcount(late),gcount(follow),gcount(t=>t.status==='Completed'),gcount(t=>t.status==='Cancelled')];
+     putRow(workload,r,vals,[23,24,24,24,24,24,vals[6]?12:24,vals[7]?11:24,24,24]);
+     const fs=[f(),o(),f(rr('F'),'"To do"'),f(rr('F'),'"In progress"'),f(rr('F'),'"Waiting"'),o(rr('H'),'">0"',rr('H'),'"<"&Dashboard!$C$4'),o(rr('I'),'">0"',rr('I'),'"<="&Dashboard!$C$4'),f(rr('F'),'"Completed"'),f(rr('F'),'"Cancelled"')];
+     fs.forEach((formula,i)=>put(workload,r,3+i,vals[i+1],i===5&&vals[6]?12:i===6&&vals[7]?11:24,formula));
+   }
+   if(!groups.length){merge(workload,wrow++,2,11,'No tasks recorded.',16);}
+   wrow++;
+ }
+ workload.freeze=6;
+ for(const sh of tabs.slice(1)){nav(sh,4,2,'Dashboard','← Dashboard');height(sh,4,21);}
  return packageWorkbook(tabs);
 }
