@@ -667,3 +667,98 @@ mountAdminAssistant({document,URL,navigator,File,ownerPanel,getUser:()=>user,isO
 const grPanel=document.createElement('details');grPanel.style.cssText='padding:6px 0;margin:4px 0';const grTitle=document.createElement('summary');grTitle.textContent='Group money to receive';const grList=document.createElement('div');grPanel.append(grTitle,grList);pfMetrics.after(grPanel);const grCurrencyStrip=document.createElement('div');grCurrencyStrip.className='ssReceivableCurrencies';grPanel.before(grCurrencyStrip);grPanel.classList.add('ssReceivablePanel');ssFinanceDensityStyle.textContent+='.ssReceivableCurrencies{display:flex;flex-wrap:wrap;gap:5px;margin:5px 0}.ssReceivableCurrencies span{border:1px solid #8b9c9966;border-radius:9px;padding:6px 8px;font-size:12px;font-weight:600}.ssReceivablePanel{border-radius:10px!important}.ssCompactFinance #pfCurrency,.ssCompactFinance #pfMonth{font-size:16px!important;height:40px!important;min-height:40px!important;border-radius:9px!important}.ssFinanceTiles>.metric{padding:6px 8px!important}.ssFinanceForecast{border-radius:12px!important}';
 function grRefresh(){grCurrencyStrip.replaceChildren();grList.replaceChildren();grTitle.textContent='Group money to receive';if(!user)return;const totals=new Map();let loading=false;for(const g of groups){const l=friendLedger.get(g.id);if(!l?.expenses||!l?.payments){loading=true;continue;}for(const id of g.memberIds){if(id===user.uid)continue;let n=0;for(const e of l.expenses){if(e.payer===user.uid)n+=e.shares?.[id]||0;if(e.payer===id)n-=e.shares?.[user.uid]||0;}for(const p of l.payments){if(p.from===id&&p.to===user.uid)n-=p.amount;if(p.from===user.uid&&p.to===id)n+=p.amount;}if(n<=0)continue;totals.set(g.currency,(totals.get(g.currency)||0)+n);const row=document.createElement('div');row.style.cssText='font-size:12px;padding:5px 0';row.textContent=(groupMemberNames.get(g.id)?.get(id)||'Member')+' · '+g.name+' · '+g.currency+' '+(n/100).toFixed(2);grList.append(row);}}if(!loading){for(const [currency,n] of totals){const chip=document.createElement('span');chip.textContent=currency+' '+(n/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});grCurrencyStrip.append(chip);}}const c=$('pfCurrency').value;let total=0;for(const [currency,n] of totals){const a=pfFx?.rates?.[currency],b=pfFx?.rates?.[c];total+=currency===c?n:pfFx&&!pfFxError&&Date.now()/1000-pfFx.time_last_update_unix<172800&&a>0&&b>0?Math.round(n*b/a):NaN;}grTitle.textContent='Group money to receive · '+(loading?'Loading…':Number.isFinite(total)?c+' '+(total/100).toFixed(2):'FX unavailable');if(!grList.children.length)grList.textContent=loading?'Loading group balances…':'No outstanding group receivables';}
 const grOldFriends=renderFriends;renderFriends=function(){grOldFriends();grRefresh();};const grOldForecast=refreshCommitDashboard;refreshCommitDashboard=function(){grOldForecast();grRefresh();};onAuthStateChanged(auth,()=>{grList.replaceChildren();grTitle.textContent='Group money to receive';});grRefresh();
+
+/* Private expected funds: manually entered, kept separate from income and shared ledgers.
+   Account-scoped device storage; no Firebase schema or permission changes required. */
+const frPanel=document.createElement('details');
+frPanel.id='ssFriendReceivables';
+frPanel.className='ssReceivablePanel';
+frPanel.innerHTML='<summary id="frTitle">Expected funds from friends</summary><small>Device only · not included in actual income or group balances.</small><p id="frTotals" aria-live="polite"></p><details id="frForm"><summary>Add expected funds</summary><form id="frEntry"><label>Friend name<input id="frName" maxlength="80" required placeholder="Name"></label><label>Reference / purpose<input id="frReference" maxlength="120" placeholder="Loan, reimbursement…"></label><div class="frFields"><label>Currency<select id="frCurrency">'+options(['SAR','QAR','LKR','USD','EUR','INR','AED'])+'</select></label><label>Expected amount<input id="frAmount" type="number" min="0.01" max="1000000" step="0.01" required placeholder="0.00"></label></div><label>Expected receipt date<input id="frDate" type="date" required></label><div class="frButtons"><button id="frSave" type="submit">Save expected funds</button><button id="frClose" type="button">Cancel</button></div></form></details><p id="frStatus" role="status"></p><div id="frPending"></div><details id="frHistory"><summary>Received / cancelled history</summary><div id="frCompleted"></div></details>';
+grPanel.after(frPanel);
+const frQuick=document.createElement('button');
+frQuick.type='button';frQuick.textContent='↓ Receive';frQuick.setAttribute('aria-label','Add expected funds from friends');
+pfActions.append(frQuick);pfActions.classList.add('frQuickActions');
+const frStyle=document.createElement('style');
+frStyle.textContent='.ssPfActions.frQuickActions{grid-template-columns:repeat(5,minmax(0,1fr))!important}.frQuickActions button{white-space:normal;min-width:0;line-height:1.2}#ssFriendReceivables .frFields{display:grid;grid-template-columns:1fr 1fr;gap:8px}#ssFriendReceivables .frFields>*{min-width:0}#ssFriendReceivables .frButtons{display:flex;gap:6px;flex-wrap:wrap}#ssFriendReceivables .frButtons button{width:auto;min-height:36px;font-size:12px;padding:6px 10px;margin:3px 0}#ssFriendReceivables #frClose,#ssFriendReceivables .frSecondary{background:transparent;color:var(--ss-accent,#087d62);border:1px solid var(--ss-border,#b8d5ca)}#ssFriendReceivables .frRow{padding:8px 0;border-bottom:1px solid var(--ss-border,#b8d5ca)}#ssFriendReceivables .frMeta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;overflow-wrap:anywhere}#ssFriendReceivables .frMeta strong{min-width:0}#ssFriendReceivables .frAmount{flex:0 0 auto;font-variant-numeric:tabular-nums}#ssFriendReceivables .frRow small{display:block;overflow-wrap:anywhere}#ssFriendReceivables #frTotals{font-size:12px;font-weight:600}#ssFriendReceivables #frStatus:empty{display:none}body.ssDark #ssFriendReceivables .frSecondary,body.ssDark #ssFriendReceivables #frClose{color:#a7e5cf}@media(max-width:480px){.ssPfActions.frQuickActions{grid-template-columns:repeat(3,minmax(0,1fr))!important}}';
+document.head.append(frStyle);
+let frUid=null,frEditing=null,frOriginal=null,frRows=[],frStorageOK=true;
+const frKey=uid=>'ssFriendReceivables.v1:'+uid;
+const frFmt=(currency,amount)=>currency+' '+(amount/100).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+function frRead(uid){
+  const raw=localStorage.getItem(frKey(uid));
+  if(raw===null)return [];
+  const rows=JSON.parse(raw);
+  if(!Array.isArray(rows)||rows.some(x=>!x||typeof x.id!=='string'||typeof x.name!=='string'||typeof x.reference!=='string'||!validPF(x.amount)||x.amount<=0||!['SAR','QAR','LKR','USD','EUR','INR','AED'].includes(x.currency)||!/^\d{4}-\d{2}-\d{2}$/.test(x.date)||!['pending','received','cancelled'].includes(x.state)))throw Error('Saved receivable records cannot be read. No changes were made.');
+  return rows;
+}
+function frLoad(){
+  frStorageOK=true;
+  try{frRows=frUid?frRead(frUid):[];}
+  catch(e){frRows=[];frStorageOK=false;text('frStatus','Device storage is unavailable. Existing records have not been overwritten.');}
+}
+function frChange(change){
+  if(!frUid||user?.uid!==frUid||!frStorageOK)throw Error('Sign in and check your device storage before saving.');
+  // Read the latest persisted copy before any edit to avoid stale-tab overwrites.
+  const latest=frRead(frUid),next=change(latest);
+  localStorage.setItem(frKey(frUid),JSON.stringify(next));
+  frRows=next;frRender();
+}
+function frReset(){
+  frEditing=null;frOriginal=null;$('frEntry').reset();$('frCurrency').value=$('pfCurrency').value;$('frDate').value=localDate(new Date());text('frSave','Save expected funds');$('frForm').querySelector('summary').textContent='Add expected funds';
+}
+function frOpen(x){
+  frReset();frPanel.open=true;$('frForm').open=true;
+  if(x){frEditing=x.id;frOriginal=JSON.stringify(x);$('frName').value=x.name;$('frReference').value=x.reference;$('frCurrency').value=x.currency;$('frAmount').value=(x.amount/100).toFixed(2);$('frDate').value=x.date;text('frSave','Save changes');$('frForm').querySelector('summary').textContent='Edit expected funds';}
+  $('frForm').scrollIntoView({block:'nearest',behavior:'smooth'});$('frName').focus();
+}
+function frButton(label,action,secondary=false){
+  const btn=document.createElement('button');btn.type='button';btn.textContent=label;if(secondary)btn.className='frSecondary';btn.onclick=()=>{try{action();}catch(e){text('frStatus',e.message||'Unable to save receivable.');}};return btn;
+}
+function frRender(){
+  const pending=frRows.filter(x=>x.state==='pending').sort((a,b)=>a.date.localeCompare(b.date)),completed=frRows.filter(x=>x.state!=='pending').sort((a,b)=>(b.closed||'').localeCompare(a.closed||'')),today=localDate(new Date());
+  const totals=new Map();for(const x of pending)totals.set(x.currency,(totals.get(x.currency)||0)+x.amount);
+  const summary=[...totals].map(([c,n])=>frFmt(c,n)).join(' · ')||frFmt($('pfCurrency').value,0);
+  text('frTitle','Expected funds from friends · '+(frStorageOK?summary:'Unavailable'));
+  text('frTotals',frStorageOK?pending.length+' pending · '+pending.filter(x=>x.date<today).length+' overdue · '+summary:'Device storage unavailable');
+  $('frSave').disabled=!frUid||!frStorageOK;
+  function row(x){
+    const el=document.createElement('div');el.className='frRow';
+    const top=document.createElement('div');top.className='frMeta';
+    const name=document.createElement('strong');name.textContent=x.name;
+    const amount=document.createElement('strong');amount.className='frAmount';amount.textContent=frFmt(x.currency,x.amount);top.append(name,amount);
+    const meta=document.createElement('small');const state=x.state==='received'?'Received'+(x.closed?' on '+x.closed:''):x.state==='cancelled'?'Cancelled':x.date<today?'Overdue':x.date===today?'Due today':'Upcoming';meta.textContent='Expected '+x.date+' · '+state+(x.reference?' · '+x.reference:'');if(state==='Overdue')meta.className='negative';el.append(top,meta);
+    if(x.state==='pending'){
+      const actions=document.createElement('div');actions.className='frButtons';
+      actions.append(frButton('Mark received',()=>frFinish(x,'received')),frButton('Edit',()=>frOpen(x),true),frButton('Cancel record',()=>frFinish(x,'cancelled'),true));el.append(actions);
+    }
+    return el;
+  }
+  $('frPending').replaceChildren(...pending.map(row));if(!pending.length)text('frPending',frStorageOK?'No pending expected funds.':'');
+  $('frCompleted').replaceChildren(...completed.map(row));if(!completed.length)text('frCompleted','No completed records.');
+  $('frHistory').querySelector('summary').textContent='Received / cancelled history ('+completed.length+')';
+}
+function frFinish(x,state){
+  if(!confirm(state==='received'?'Confirm '+frFmt(x.currency,x.amount)+' received from '+x.name+'? This records receipt only; add actual income separately if appropriate.':'Cancel this expected receipt? It will remain in history.'))return;
+  frChange(rows=>{const current=rows.find(v=>v.id===x.id);if(!current||current.state!=='pending'||JSON.stringify(current)!==JSON.stringify(x))throw Error('Record changed. Refresh and try again.');return rows.map(v=>v.id===x.id?{...v,state,closed:localDate(new Date())}:v);});
+  if(frEditing===x.id){frReset();$('frForm').open=false;}text('frStatus',state==='received'?'Receipt recorded.':'Expected receipt cancelled.');
+}
+$('frEntry').onsubmit=e=>{
+  e.preventDefault();
+  try{
+    const name=$('frName').value.trim(),reference=$('frReference').value.trim(),currency=$('frCurrency').value,date=$('frDate').value,amount=pfMoney($('frAmount').value);
+    if(!name||name.length>80||reference.length>120||!validPF(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Enter a friend name, valid amount and expected date.');
+    const id=frEditing,record={id:id||crypto.randomUUID(),name,reference,currency,date,amount,state:'pending'};
+    frChange(rows=>{if(id){const current=rows.find(x=>x.id===id);if(!current||current.state!=='pending'||JSON.stringify(current)!==frOriginal)throw Error('Record changed. Reopen it to edit.');return rows.map(x=>x.id===id?record:x);}return [...rows,record];});
+    frReset();$('frForm').open=false;text('frStatus',id?'Expected funds updated.':'Expected funds added.');
+  }catch(e){text('frStatus',e.message||'Unable to save receivable.');}
+};
+$('frClose').onclick=()=>{frReset();$('frForm').open=false;text('frStatus','');};
+frQuick.onclick=()=>frOpen(null);
+$('pfCurrency').addEventListener('change',()=>{if(!frEditing)$('frCurrency').value=$('pfCurrency').value;frRender();});
+onAuthStateChanged(auth,u=>{
+  const uid=verified(u)?u.uid:null;if(uid===frUid)return;
+  frUid=uid;frPanel.open=false;$('frForm').open=false;$('frHistory').open=false;text('frStatus','');frReset();frLoad();frRender();
+});
+window.addEventListener('storage',e=>{if(frUid&&(e.key===frKey(frUid)||e.key===null)){frLoad();frRender();if(frEditing){frReset();$('frForm').open=false;text('frStatus','Records changed in another tab. Please reopen to edit.');}}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&frUid){frLoad();frRender();}});
+frReset();frRender();
