@@ -1,3 +1,4 @@
+import {GOOGLE_SHEETS_CLIENT_ID} from './google-sheets-config.js?v=85020';
 /* Optional one-way Google Sheets monitoring. OAuth tokens stay in memory. */
 const SCOPE='https://www.googleapis.com/auth/drive.file';
 const API='https://sheets.googleapis.com/v4/spreadsheets';
@@ -70,18 +71,20 @@ export function mountTaskSheets(root,{getTasks,canSync}){
  root.innerHTML=`<div class="task-actions"><button type="button" class="task-secondary" data-gs="setup">Open in Google Sheets</button></div>
  <div data-gs="panel" hidden style="border:1px solid #cbd9d3;border-radius:10px;padding:10px;margin:8px 0">
  <h3 style="margin:0 0 6px">Live Google Sheets monitoring</h3><p style="font-size:12px">Connect a Google account to create a private monitoring workbook. This is a one-way mirror of tasks on this device. The managed tabs are replaced whenever SmartSplit syncs. Do not edit or add data to those tabs; use separate tabs for your own notes.</p>
- <label style="font-size:12px">Google OAuth web client ID<input data-gs="client" type="text" autocomplete="off" spellcheck="false" placeholder="…apps.googleusercontent.com"></label>
- <details><summary>First-time Google setup</summary><ol style="font-size:12px"><li>Open <a href="https://console.cloud.google.com/apis/library/sheets.googleapis.com" target="_blank" rel="noopener noreferrer">Google Cloud</a>, create a project and enable the Google Sheets API.</li><li>Configure Google Auth Platform branding and audience (add your Google account as a test user if the app is in testing). Add the <code>https://www.googleapis.com/auth/drive.file</code> scope.</li><li>Create a <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Web application OAuth client</a>. Add <code>https://1990sajith.github.io</code> as an authorized JavaScript origin.</li><li>Copy only the client ID above, not a client secret. Authorize your Google account.</li></ol></details>
- <div class="task-actions"><button type="button" data-gs="connect">Connect Google account</button><button type="button" class="task-secondary" data-gs="sync" disabled>Sync now</button><button type="button" class="task-secondary" data-gs="disconnect" disabled>Disconnect</button><button type="button" class="task-secondary" data-gs="forget" disabled>Unlink sheet</button></div>
+ <div class="task-actions"><button type="button" data-gs="connect">Connect with Google</button><button type="button" class="task-secondary" data-gs="sync" disabled>Sync now</button><button type="button" class="task-secondary" data-gs="disconnect" disabled>Disconnect</button><button type="button" class="task-secondary" data-gs="forget" disabled>Unlink sheet</button></div>
  <p data-gs="status" role="status" aria-live="polite" style="font-size:12px;overflow-wrap:anywhere"></p><a data-gs="link" target="_blank" rel="noopener noreferrer" hidden>Open live spreadsheet ↗</a><p style="font-size:11px">Automatic sync works while SmartSplit is open and Google authorization is valid. Reconnect after reload or token expiry. Disconnect does not delete the spreadsheet.</p></div>`;
- const q=n=>root.querySelector('[data-gs="'+n+'"]'),panel=q('panel'),connect=q('connect'),syncButton=q('sync'),disconnect=q('disconnect'),client=q('client'),link=q('link'),status=q('status');
+ const q=n=>root.querySelector('[data-gs="'+n+'"]'),panel=q('panel'),connect=q('connect'),syncButton=q('sync'),disconnect=q('disconnect'),link=q('link'),status=q('status');
  let uid=null,config={},access='',expires=0,epoch=0,timer=null,expiryTimer=null,busy=false,dirty=false,abort=null,authorizing=false;
  const authorized=()=>!!access&&Date.now()<expires;
+ // Preserve an existing legacy connection, but all new connections use the app-owned client.
+ const configuredClient=()=>config.spreadsheetId&&CLIENT.test(config.clientId||'')?config.clientId:CLIENT.test(GOOGLE_SHEETS_CLIENT_ID)?GOOGLE_SHEETS_CLIENT_ID:'';
+ const unavailable='Google Sheets connection is awaiting SmartSplit owner activation. You can still export Excel or CSV.';
+ const initialStatus=()=>!configuredClient()?unavailable:config.spreadsheetId?'Saved spreadsheet. Connect with Google to resume live updates.'+(config.lastSync?' Last sync: '+new Date(config.lastSync).toLocaleString():''):'Connect with your personal Google account to create your live workbook.';
  function readConfig(){try{const c=JSON.parse(localStorage.getItem(key(uid))||'{}');return {clientId:CLIENT.test(c.clientId||'')?c.clientId:'',spreadsheetId:ID.test(c.spreadsheetId||'')?c.spreadsheetId:'',lastSync:typeof c.lastSync==='string'?c.lastSync:''};}catch{return {};}}
  function persist(){if(uid)localStorage.setItem(key(uid),JSON.stringify(config));}
- function show(message){status.textContent=message;link.hidden=!config.spreadsheetId;if(config.spreadsheetId)link.href=sheetUrl(config.spreadsheetId);else link.removeAttribute('href');syncButton.disabled=!authorized()||busy;connect.disabled=busy||authorizing||authorized()||!uid;disconnect.disabled=!uid||(!authorized()&&!authorizing);client.disabled=authorized()||busy||authorizing||!!config.spreadsheetId;q('forget').disabled=!uid||busy||authorizing||!config.spreadsheetId;}
+ function show(message){status.textContent=message;link.hidden=!config.spreadsheetId;if(config.spreadsheetId)link.href=sheetUrl(config.spreadsheetId);else link.removeAttribute('href');syncButton.disabled=!authorized()||busy;connect.disabled=busy||authorizing||authorized()||!uid||!configuredClient();disconnect.disabled=!uid||(!authorized()&&!authorizing);q('forget').disabled=!uid||busy||authorizing||!config.spreadsheetId;}
  function stop(){epoch++;clearTimeout(timer);clearTimeout(expiryTimer);abort?.abort();abort=null;access='';expires=0;busy=false;dirty=false;authorizing=false;}
- function account(next){if(next===uid)return;stop();uid=next||null;config=uid?readConfig():{};client.value=config.clientId||'';panel.hidden=true;show(config.spreadsheetId?'Saved spreadsheet. Reconnect to resume live updates.'+(config.lastSync?' Last sync: '+new Date(config.lastSync).toLocaleString():''):'Not connected.');}
+ function account(next){if(next===uid)return;stop();uid=next||null;config=uid?readConfig():{};panel.hidden=true;show(initialStatus());}
  async function api(path='',method='GET',body,signal){
   const r=await fetch(API+path,{method,headers:{Authorization:'Bearer '+access,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal,cache:'no-store'});
   if(!r.ok){const e=Error(r.status===401?'Google authorization expired. Reconnect to resume.':r.status===403?'Google denied access. Check API setup, selected account and consent.':r.status===404?'The saved spreadsheet is unavailable. Reconnect with its original Google account.':r.status===429?'Google sync limit reached. Try again shortly.':'Google Sheets update failed ('+r.status+').');e.status=r.status;throw e;}
@@ -110,12 +113,11 @@ export function mountTaskSheets(root,{getTasks,canSync}){
    if(current()){busy=false;abort=null;show(status.textContent);if(dirty&&authorized())schedule();}
   }
  }
- q('setup').onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){loadGIS().catch(e=>show(e.message));if(config.spreadsheetId)show(authorized()?'Live connection active. '+(config.lastSync?'Last sync: '+new Date(config.lastSync).toLocaleString():''):'Open the saved spreadsheet or reconnect to resume sync.');}};
+ q('setup').onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){if(!configuredClient()){show(unavailable);return;}show(authorized()?'Live connection active. '+(config.lastSync?'Last sync: '+new Date(config.lastSync).toLocaleString():''):initialStatus());const owner=uid;loadGIS().catch(e=>{if(uid===owner)show(e.message);});}};
  connect.onclick=()=>{
-  if(!uid||busy||authorizing||authorized())return;const cid=client.value.trim();
-  if(!CLIENT.test(cid)){show('Enter a valid Google OAuth web client ID from your Google Cloud project.');return;}
-  if(!window.google?.accounts?.oauth2){show('Loading Google authorization. Click Connect again when ready.');loadGIS().then(()=>show('Google authorization ready. Click Connect again.')).catch(e=>show(e.message));return;}
-  if(config.spreadsheetId&&config.clientId!==cid){show('Disconnect the saved spreadsheet before changing the OAuth client ID.');return;}
+  if(!uid||busy||authorizing||authorized())return;const cid=configuredClient();
+  if(!cid){show(unavailable);return;}
+  if(!window.google?.accounts?.oauth2){show('Loading Google sign-in. Click Connect again when ready.');const owner=uid;loadGIS().then(()=>{if(uid===owner)show('Google sign-in ready. Click Connect with Google.');}).catch(e=>{if(uid===owner)show(e.message);});return;}
   const session=++epoch,owner=uid;authorizing=true;show('Choose your Google account and grant access.');
   const valid=()=>session===epoch&&owner===uid;
   const finishError=e=>{if(!valid())return;authorizing=false;show(e||'Google authorization cancelled.');};
@@ -135,7 +137,7 @@ export function mountTaskSheets(root,{getTasks,canSync}){
   if(!uid||!confirm('Disconnect Google Sheets? Your existing spreadsheet will remain in Google Drive, but will no longer update.'))return;
   stop();show('Disconnected. Reconnect to update the same spreadsheet. The Google spreadsheet was not deleted.');
  };
- q('forget').onclick=()=>{if(!uid||busy||!config.spreadsheetId||!confirm('Unlink this monitoring spreadsheet? It will remain in Google Drive. A new workbook will be created next time you connect.'))return;stop();config={clientId:client.value.trim()};try{persist();show('Sheet unlinked. Connect to create a new monitoring workbook.');}catch{show('Could not clear the saved connection. Reload and try again.');}};
+ q('forget').onclick=()=>{if(!uid||busy||!config.spreadsheetId||!confirm('Unlink this monitoring spreadsheet? It will remain in Google Drive. A new workbook will be created next time you connect.'))return;stop();config={};try{persist();show('Sheet unlinked. Connect to create a new monitoring workbook.');}catch{show('Could not clear the saved connection. Reload and try again.');}};
  window.addEventListener('online',()=>{if(authorized()&&uid&&canSync())schedule();});
  return {account,changed:schedule};
 }
