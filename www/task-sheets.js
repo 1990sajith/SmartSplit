@@ -1,3 +1,4 @@
+import {numberTasks} from './task-numbering.js?v=85030';
 import {GOOGLE_SHEETS_CLIENT_ID} from './google-sheets-config.js?v=85020';
 /* Optional one-way Google Sheets monitoring. OAuth tokens stay in memory. */
 const SCOPE='https://www.googleapis.com/auth/drive.file';
@@ -6,8 +7,8 @@ const CLIENT=/^[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/;
 const ID=/^[A-Za-z0-9_-]{10,}$/;
 const key=uid=>'ssTaskSheets:v1:'+uid;
 const specs=[
- {id:100,title:'Dashboard',widths:[230,100,130,150,145,155,160]},
- {id:101,title:'Task register',widths:[130,360,135,180,125,115,120,120,120,100,120,180,140,350,350,120,180,180]},
+ {id:100,title:'Dashboard',widths:[125,230,130,130,150,145,155,160]},
+ {id:101,title:'Task register',widths:[130,360,135,180,125,115,120,120,120,100,120,180,140,350,350,120,180,180,260]},
  {id:102,title:'Workload',widths:[220,100,100,110,110,110,110,130,110]},
  {id:103,title:'Follow-up history',widths:[130,330,170,200,460]},
  {id:104,title:'Checklists',widths:[130,330,100,420,120]}
@@ -19,18 +20,18 @@ const dateKey=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2
 const count=(a,f)=>a.filter(f).length;
 export function sheetSnapshot(tasks,day=dateKey(),stamp=new Date().toISOString()){
  const late=t=>active(t)&&!!t.due&&t.due<day, due=t=>active(t)&&t.due===day, follow=t=>active(t)&&!!t.follow&&t.follow<=day;
- const open=tasks.filter(active),rows=tasks.slice().sort((a,b)=>Number(active(b))-Number(active(a))||Number(late(b))-Number(late(a))||Number(follow(b))-Number(follow(a))||priorityList.indexOf(a.priority)-priorityList.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999')||String(a.title).localeCompare(String(b.title)));
+ const open=tasks.filter(active),rows=numberTasks(tasks,day);
  const schedule=t=>!active(t)?t.status:late(t)?'Overdue':due(t)?'Due today':!t.due?'No due date':'Upcoming';
  const group=field=>[...new Set(rows.map(t=>t[field]||'Not assigned'))].map(label=>{const r=rows.filter(t=>(t[field]||'Not assigned')===label),o=r.filter(active);return [label,r.length,o.length,count(o,t=>t.status==='To do'),count(o,t=>t.status==='In progress'),count(o,t=>t.status==='Waiting'),count(o,late),count(o,follow),count(r,t=>t.status==='Completed')];}).sort((a,b)=>b[2]-a[2]||a[0].localeCompare(b[0]));
- const dashboard=[['SmartSplit live task dashboard'],['Last successful update (UTC)',stamp],['Report date',day],['Metric','Count','Status','Count','Open priority','Count'],['Total tasks',tasks.length,stateList[0],count(tasks,t=>t.status===stateList[0]),priorityList[0],count(open,t=>t.priority===priorityList[0])],['Open tasks',open.length,stateList[1],count(tasks,t=>t.status===stateList[1]),priorityList[1],count(open,t=>t.priority===priorityList[1])],['Due today',count(open,due),stateList[2],count(tasks,t=>t.status===stateList[2]),priorityList[2],count(open,t=>t.priority===priorityList[2])],['Overdue',count(open,late),stateList[3],count(tasks,t=>t.status===stateList[3]),priorityList[3],count(open,t=>t.priority===priorityList[3])],['Follow-up due',count(open,follow),stateList[4],count(tasks,t=>t.status===stateList[4])],['No follow-up date',count(open,t=>!t.follow)],[],['Open tasks (first 30 by urgency and due date)'],['Task','Status','Priority','Responsible','Project','Due','Follow-up'],...rows.filter(active).slice(0,30).map(t=>[t.title,t.status,t.priority,t.owner,t.project,t.due,t.follow])];
+ const dashboard=[['SmartSplit live task dashboard'],['Last successful update (UTC)',stamp],['Report date',day],['Metric','Count','Status','Count','Open priority','Count'],['Total tasks',tasks.length,stateList[0],count(tasks,t=>t.status===stateList[0]),priorityList[0],count(open,t=>t.priority===priorityList[0])],['Open tasks',open.length,stateList[1],count(tasks,t=>t.status===stateList[1]),priorityList[1],count(open,t=>t.priority===priorityList[1])],['Due today',count(open,due),stateList[2],count(tasks,t=>t.status===stateList[2]),priorityList[2],count(open,t=>t.priority===priorityList[2])],['Overdue',count(open,late),stateList[3],count(tasks,t=>t.status===stateList[3]),priorityList[3],count(open,t=>t.priority===priorityList[3])],['Follow-up due',count(open,follow),stateList[4],count(tasks,t=>t.status===stateList[4])],['No follow-up date',count(open,t=>!t.follow)],[],['Open tasks (first 30 by urgency and due date)'],['Task ID','Task','Status','Priority','Responsible','Project','Due','Follow-up'],...rows.filter(active).slice(0,30).map(t=>[t.reportId,t.title,t.status,t.priority,t.owner,t.project,t.due,t.follow])];
  if(!open.length)dashboard.push(['No open tasks']);
  dashboard.push([],['SmartSplit is the source of truth. These managed tabs are replaced on sync. Use Task register for all records.']);
- const register=[['Task ID','Task / description','Project','Responsible','Status','Priority','Start','Due','Follow-up','Due time','Schedule','Reference','Category','Next action','Details / pending issues','Completed','Created UTC','Updated UTC'],...rows.map(t=>[t.id,t.title,t.project,t.owner,t.status,t.priority,t.start,t.due,t.follow,t.time,schedule(t),t.reference,t.category,t.next,t.details,t.completed,t.created,t.updated])];
+ const register=[['Task ID','Task / description','Project','Responsible','Status','Priority','Start','Due','Follow-up','Due time','Schedule','Reference','Category','Next action','Details / pending issues','Completed','Created UTC','Updated UTC','Source task ID'],...rows.map(t=>[t.reportId,t.title,t.project,t.owner,t.status,t.priority,t.start,t.due,t.follow,t.time,schedule(t),t.reference,t.category,t.next,t.details,t.completed,t.created,t.updated,t.id])];
  const groupHeader=['Responsible / project','Total','Open','To do','In progress','Waiting','Overdue','Follow-up due','Completed'];
  const ownerGroups=group('owner'),projectGroups=group('project');
  const workload=[['Workload by responsible person'],groupHeader,...ownerGroups,[],['Workload by project'],groupHeader,...projectGroups];
- const history=[['Task ID','Task','Responsible','Recorded at (UTC)','Update or follow-up note'],...rows.flatMap(t=>(t.history||[]).map(h=>[t.id,t.title,t.owner,h.at,h.message]))];
- const checklist=[['Task ID','Task','Item','Checklist item','Status'],...rows.flatMap(t=>(t.checklist||[]).map((c,i)=>[t.id,t.title,i+1,c.text,c.done?'Completed':'Open']))];
+ const history=[['Task ID','Task','Responsible','Recorded at (UTC)','Update or follow-up note'],...rows.flatMap(t=>(t.history||[]).map(h=>[t.reportId,t.title,t.owner,h.at,h.message]))];
+ const checklist=[['Task ID','Task','Item','Checklist item','Status'],...rows.flatMap(t=>(t.checklist||[]).map((c,i)=>[t.reportId,t.title,i+1,c.text,c.done?'Completed':'Open']))];
  return [
   {...specs[0],rows:dashboard,headers:[0,3,11,12],freeze:3},
   {...specs[1],rows:register,headers:[0],freeze:1},

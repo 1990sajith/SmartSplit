@@ -1,4 +1,5 @@
-import {mountTaskSheets} from './task-sheets.js?v=85020';
+import {numberTasks} from './task-numbering.js?v=85030';
+import {mountTaskSheets} from './task-sheets.js?v=85030';
 /* Private account task planner, with durable local cache and owner-only cloud sync. */
 const statuses=['To do','In progress','Waiting','Completed','Cancelled'];
 const priorities=['Urgent','High','Normal','Low'];
@@ -28,7 +29,7 @@ export const taskOwnerParts=t=>[...new Set(String(t.owner||'').split(/[,;/]/).ma
 const nextDays=(day,n)=>{const d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);return dayKey(d);};
 export function filterTaskScope(rows,filters={},day=dayKey()){
  const {owner='',project='',category='',priority='',due='',follow='',from='',to='',search=''}=filters;
- const terms=fold(search).split(/\s+/).filter(Boolean),end=nextDays(day,7);
+ const terms=fold(search).split(/\s+/).filter(Boolean),taskNumber=fold(search).match(/^task\s*0*(\d+)$/),end=nextDays(day,7);
  return rows.filter(t=>{
   if(owner){const parts=taskOwnerParts(t);if(owner==='missing'?parts.length:!parts.some(p=>valueKey(p)===owner))return false;}
   if(project&&valueKey(t.project)!==project)return false;
@@ -44,14 +45,15 @@ export function filterTaskScope(rows,filters={},day=dayKey()){
   if(follow==='missing'&&t.follow)return false;
   if(from&&(!t.due||t.due<from))return false;
   if(to&&(!t.due||t.due>to))return false;
-  if(terms.length){const haystack=fold([t.title,t.project,t.owner,t.reference,t.details,t.next,t.category,t.status,t.priority,t.start,t.due,t.follow,t.time,...(t.history||[]).map(x=>x.message),...(t.checklist||[]).map(x=>x.text)].join(' '));if(!terms.every(term=>haystack.includes(term)))return false;}
+  if(taskNumber){if(t.reportId!=='Task '+String(Number(taskNumber[1])).padStart(2,'0'))return false;}
+  else if(terms.length){const haystack=fold([t.reportId,t.title,t.project,t.owner,t.reference,t.details,t.next,t.category,t.status,t.priority,t.start,t.due,t.follow,t.time,...(t.history||[]).map(x=>x.message),...(t.checklist||[]).map(x=>x.text)].join(' '));if(!terms.every(term=>haystack.includes(term)))return false;}
   return true;
  });
 }
-export function taskCSV(rows){
- const fields=['title','project','category','owner','reference','priority','status','start','due','time','follow','details','next','completed','created','updated','checklist','history'];
+export function taskCSV(rows,day=dayKey()){
+ const fields=['reportId','title','project','category','owner','reference','priority','status','start','due','time','follow','details','next','completed','created','updated','checklist','history'];
  const cell=v=>'"'+String(v??'').replace(/^([\s]*[=+\-@])/,"'$1").replace(/"/g,'""')+'"';
- return '\uFEFF'+[fields.map(cell).join(','),...rows.map(t=>fields.map(k=>cell(k==='history'?t.history.map(x=>x.at+' '+x.message).join('\n'):k==='checklist'?t.checklist.map(x=>(x.done?'[x] ':'[ ] ')+x.text).join('\n'):t[k])).join(','))].join('\r\n');
+ return '\uFEFF'+[fields.map(k=>cell(k==='reportId'?'Task ID':k)).join(','),...numberTasks(rows,day).map(t=>fields.map(k=>cell(k==='history'?t.history.map(x=>x.at+' '+x.message).join('\n'):k==='checklist'?t.checklist.map(x=>(x.done?'[x] ':'[ ] ')+x.text).join('\n'):t[k])).join(','))].join('\r\n');
 }
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
 function button(label,cls='',fn){const b=el('button',cls,label);b.type='button';b.onclick=fn;return b;}
@@ -248,7 +250,7 @@ export function mountTasks(root,{subscribe,verified,connectCloud,onCounts=()=>{}
  <label class="wide">Update / follow-up note<textarea name="note" maxlength="1200" placeholder="Record today's progress or response"></textarea></label>
  </div><div class="task-actions"><button type="submit">Save task</button><button type="button" class="task-secondary" data-act="cancel">Cancel</button></div></form>
  <div class="task-status" role="status" aria-live="polite"></div>
- <div class="task-summary"><h3>Open tasks</h3><div class="task-searchbox"><span class="task-search-icon" aria-hidden="true"></span><input type="search" class="task-search-input" aria-label="Search tasks, people, references and notes" placeholder="Search tasks, people, references or notes…" autocomplete="off"><button type="button" class="task-search-clear" aria-label="Clear search" title="Clear search" hidden>×</button></div><div class="task-register-tools"><small class="task-count" aria-live="polite"></small><button type="button" class="task-secondary task-reset" data-act="reset-filters">Clear filters</button></div></div>
+ <div class="task-summary"><h3>Open tasks</h3><div class="task-searchbox"><span class="task-search-icon" aria-hidden="true"></span><input type="search" class="task-search-input" aria-label="Search task IDs, tasks, people, references and notes" placeholder="Search Task ID, people, references or notes…" autocomplete="off"><button type="button" class="task-search-clear" aria-label="Clear search" title="Clear search" hidden>×</button></div><div class="task-register-tools"><small class="task-count" aria-live="polite"></small><button type="button" class="task-secondary task-reset" data-act="reset-filters">Clear filters</button></div></div>
  <small class="task-scope-note" aria-live="polite" hidden></small>
  <div class="task-register-shell">
  <div class="task-register-head" aria-label="Task list column filters">
@@ -399,6 +401,7 @@ export function mountTasks(root,{subscribe,verified,connectCloud,onCounts=()=>{}
  }
  function closeEditor(){editing=null;editVersion=null;form.hidden=true;form.reset();}
  function openEditor(t){
+  if(t)t=rows.find(x=>x.id===t.id)||t;
   if(!uid||!storageReady){msg('Task storage is unavailable.',true);return;}
   editing=t?.id||null;editVersion=t?JSON.stringify(t):null;form.reset();q('.task-form-title').textContent=t?'Edit task':'Add task';
   for(const k of ['title','project','category','owner','reference','priority','status','start','due','time','follow','details','next'])fields[k].value=t?.[k]??({category:'Work',priority:'Normal',status:'To do',start:dayKey(),due:dayKey()}[k]||'');
@@ -411,17 +414,17 @@ export function mountTasks(root,{subscribe,verified,connectCloud,onCounts=()=>{}
  }
  function changeState(t,value){patch(t,{status:value,completed:value==='Completed'?dayKey():''},'Status changed to '+value);}
  function render(){
-  const day=dayKey();updateScopeOptions();const scope=currentScope(),scoped=filterTaskScope(rows,scope,day),stats=taskStats(scoped,day),globalStats=taskStats(rows,day);
+  const day=dayKey();updateScopeOptions();const scope=currentScope(),numbered=numberTasks(rows,day),scoped=filterTaskScope(numbered,scope,day),stats=taskStats(scoped,day),globalStats=taskStats(rows,day);
   onCounts({...globalStats,attention:rows.filter(t=>taskFilters.overdue(t,day)||taskFilters.follow(t,day)).length});q('.task-day').hidden=filter.value!=='day';
   const applied=scopeControls.filter(c=>c.value.trim()).length,summaryNote=q('.task-scope-note');
   clearSearch.hidden=!search.value;const activeColumns={task:!!(projectFilter.value||categoryFilter.value),status:filter.value!=='pending',priority:!!priority.value,owner:!!ownerFilter.value,dates:!!(dueFilter.value||followFilter.value||fromFilter.value||toFilter.value||sort.value!=='due')};
   for(const d of columnFilters){d.classList.toggle('task-column-active',activeColumns[d.dataset.column]);const label=d.querySelector('summary');label.title=activeColumns[d.dataset.column]?'Filter active — click to change':'Click to filter';}
   summaryNote.hidden=!applied;summaryNote.textContent=fromFilter.value&&toFilter.value&&fromFilter.value>toFilter.value?'Due from must be on or before due to.':applied?'Dashboard filtered to '+scoped.length+' of '+rows.length+' tasks.':'';
   q('[data-act=reset-filters]').disabled=!applied&&filter.value==='pending'&&sort.value==='due';
-  q('.task-date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · Private to your account';
+  q('.task-date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · Private to your account. Task IDs follow report order and may change as tasks are updated.';
   for(const b of metrics.children){b.querySelector('strong').textContent=stats[b.dataset.filter];b.setAttribute('aria-pressed',String(filter.value===b.dataset.filter));}
   const visible=scoped.filter(t=>taskFilters[filter.value](t,filter.value==='day'?(dayInput.value||day):day));
-  visible.sort((a,b)=>sort.value==='owner'?String(a.owner||'').localeCompare(String(b.owner||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='project'?String(a.project||'').localeCompare(String(b.project||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='follow'?(a.follow||'9999').localeCompare(b.follow||'9999')||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='status'?statuses.indexOf(a.status)-statuses.indexOf(b.status)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):(a.due||'9999').localeCompare(b.due||'9999')||priorities.indexOf(a.priority)-priorities.indexOf(b.priority));
+  visible.sort((a,b)=>sort.value==='owner'?String(a.owner||'').localeCompare(String(b.owner||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='project'?String(a.project||'').localeCompare(String(b.project||''))||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='follow'?(a.follow||'9999').localeCompare(b.follow||'9999')||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='status'?statuses.indexOf(a.status)-statuses.indexOf(b.status)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='priority'?priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999'):sort.value==='updated'?b.updated.localeCompare(a.updated):Number(a.reportId.slice(5))-Number(b.reportId.slice(5)));
   q('.task-summary h3').textContent=labels[filter.value];q('.task-count').textContent=visible.length===rows.length?visible.length+' '+(visible.length===1?'task':'tasks'):visible.length+' of '+rows.length+' tasks';const expanded=new Set([...list.querySelectorAll('details.task-card[open]')].map(n=>n.dataset.id));list.replaceChildren();
   if(!visible.length){list.append(el('div','task-empty',rows.length?'No matching tasks. Try a different filter.':'No tasks yet. Add your first daily task.'));return;}
 
@@ -429,7 +432,7 @@ export function mountTasks(root,{subscribe,verified,connectCloud,onCounts=()=>{}
    const late=taskFilters.overdue(t,day),follow=taskFilters.follow(t,day),card=el('details','task-card'+(late?' task-late':''));
    card.dataset.id=t.id;card.open=expanded.has(t.id);
    const row=el('summary','task-register-row');
-   const title=el('span','task-name');title.append(el('strong','',t.title));if(t.project||t.reference)title.append(el('small','task-subtitle',[t.project,t.reference].filter(Boolean).join(' · ')));
+   const title=el('span','task-name');title.append(el('strong','',t.reportId+' — '+t.title));if(t.project||t.reference)title.append(el('small','task-subtitle',[t.project,t.reference].filter(Boolean).join(' · ')));
    const state=el('span','task-status-cell');state.append(el('span','task-chip state-'+statusTone(t),t.status));
    const prio=el('span','task-prio-cell');prio.append(el('span','task-chip priority-'+t.priority.toLowerCase(),t.priority));
    const owner=el('span','task-owner',t.owner||'—');owner.title=t.owner||'No responsible person';
@@ -472,7 +475,7 @@ export function mountTasks(root,{subscribe,verified,connectCloud,onCounts=()=>{}
  q('[data-act=excel]').onclick=async()=>{
   if(!uid||!storageReady){msg('Task storage is unavailable.',true);return;}
   const account=uid,b=q('[data-act=excel]');b.disabled=true;msg('Preparing Excel report…');
-  try{const {createTaskWorkbook}=await import('./report-export.js?v=85023');if(uid!==account)throw Error('Your account changed. Please try again.');const today=dayKey();download(createTaskWorkbook(rows,today),'SmartSplit_Task_Report_'+today+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');msg('Excel report exported.');}catch(e){msg(e.message||'Could not export report.',true);}finally{b.disabled=false;}
+  try{const {createTaskWorkbook}=await import('./report-export.js?v=85030');if(uid!==account)throw Error('Your account changed. Please try again.');const today=dayKey();download(createTaskWorkbook(rows,today),'SmartSplit_Task_Report_'+today+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');msg('Excel report exported.');}catch(e){msg(e.message||'Could not export report.',true);}finally{b.disabled=false;}
  };
  q('[data-act=csv]').onclick=()=>{if(uid&&storageReady)download(taskCSV(rows),'SmartSplit_Tasks_'+dayKey()+'.csv','text/csv;charset=utf-8');};
  q('[data-act=backup]').onclick=()=>{if(uid&&storageReady)download(JSON.stringify({format:'SmartSplitTasks',version:1,tasks:rows},null,2),'SmartSplit_Tasks_Backup_'+dayKey()+'.json','application/json');};

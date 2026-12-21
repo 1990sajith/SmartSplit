@@ -1,4 +1,4 @@
-import {mountTasks} from './tasks.js?v=85029';
+import {mountTasks} from './tasks.js?v=85030';
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getAuth,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendEmailVerification,sendPasswordResetEmail,onAuthStateChanged,signOut,updateProfile,reload,RecaptchaVerifier,signInWithPhoneNumber} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 
@@ -961,7 +961,7 @@ function pfDetailedReport(){
 pfReportButton.onclick=async()=>{
   const uid=user?.uid;pfReportButton.disabled=true;pfReportStatus.textContent='Preparing workbook…';
   try{
-    const {createSmartWorkbook}=await import('./report-export.js?v=85023');
+    const {createSmartWorkbook}=await import('./report-export.js?v=85030');
     if(!uid||user?.uid!==uid)throw Error('Your account changed. Please try again.');
     const rows=pfDetailedReport(),bytes=createSmartWorkbook(rows),file=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(file);
     const link=document.createElement('a');link.href=url;link.download='SmartSplit_Financial_Report_'+$('pfMonth').value+'_'+$('pfCurrency').value+'.xlsx';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);pfReportStatus.textContent='Excel report prepared from the latest loaded records.';

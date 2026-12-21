@@ -1,3 +1,4 @@
+import {numberTasks} from './task-numbering.js?v=85030';
 /* SmartSplit offline XLSX export. No third-party requests or user data leave the device. */
 const enc=new TextEncoder();
 const xml=v=>String(v??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
@@ -122,16 +123,7 @@ export function createTaskWorkbook(tasks,asOf,exportedAt=new Date().toISOString(
  const late=t=>active(t)&&!!t.due&&t.due<asOf, due=t=>active(t)&&t.due===asOf, follow=t=>active(t)&&!!t.follow&&t.follow<=asOf;
  const count=f=>tasks.filter(f).length, st=s=>s==='Completed'?13:s==='Cancelled'?14:s==='Waiting'?11:s==='In progress'?31:14,pr=s=>s==='Urgent'?12:s==='High'?11:14;
  const schedule=t=>!active(t)?t.status:late(t)?'Overdue':due(t)?'Due today':!t.due?'No due date':'Upcoming';
- const order=(a,b)=>Number(active(b))-Number(active(a))||Number(late(b))-Number(late(a))||Number(follow(b))-Number(follow(a))||priorities.indexOf(a.priority)-priorities.indexOf(b.priority)||(a.due||'9999').localeCompare(b.due||'9999')||String(a.title).localeCompare(String(b.title));
- // Stable source IDs; extend prefix when necessary to avoid collisions.
- const used=new Set();
- const rows=tasks.slice().sort(order).map((t,i)=>{
-   const raw=String(t.id||'');const key=raw.replace(/[^a-z0-9]/gi,'').toUpperCase()||String(i+1).padStart(3,'0');
-   let n=10,reportId=/^T-\d+$/.test(raw)?raw:'T-'+key.slice(0,n);
-   while(used.has(reportId)&&n<key.length)reportId='T-'+key.slice(0,++n);
-   let suffix=1,base=reportId;while(used.has(reportId))reportId=base+'-'+(++suffix);
-   used.add(reportId);return {...t,reportId};
- });
+ const rows=numberTasks(tasks,asOf);
  const dashboard=sheet('Dashboard',[2,17,35,17,17,24,17,17]);
  const register=sheet('Task register',[2,17,47,16,22,17,13,16,16,16,17,17]);
  const details=sheet('Task details',[2,17,43,24,70,17,17]);
@@ -227,7 +219,7 @@ export function createTaskWorkbook(tasks,asOf,exportedAt=new Date().toISOString(
  band(dashboard,26,8,'Priority action list · first 12 open tasks at export');
  head(dashboard,27,['Task ID','Task / description','Status','Priority','Responsible','Due date','Follow-up']);
  const pending=rows.filter(active);
- pending.slice(0,12).forEach((t,i)=>{let r=28+i;putRow(dashboard,r,[t.reportId,t.title,t.status,t.priority,t.owner,df(t.due),df(t.follow)],[30,undefined,st(t.status),pr(t.priority),undefined,dateStyle(t.due,r),dateStyle(t.follow,r)]);link(dashboard,r,2,'Task register',rows.length,t.reportId);});
+ pending.slice(0,12).forEach((t,i)=>{let r=28+i;putRow(dashboard,r,[t.reportId,t.title,t.status,t.priority,t.owner,df(t.due),df(t.follow)],[30,undefined,st(t.status),pr(t.priority),undefined,dateStyle(t.due,r),dateStyle(t.follow,r)]);link(dashboard,r,2,'Task register',rows.length,t.reportId,'"'+t.reportId+'"');});
  let dr=28+Math.min(pending.length,12);
  merge(dashboard,dr,2,8,pending.length?'Action list is a snapshot. Open Task register for all '+pending.length+' open tasks and current edited values.':'No open tasks at export.',16);height(dashboard,dr,26);
  // Workload grouping and formula counts by exact stored owner/project label.
