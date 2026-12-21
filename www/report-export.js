@@ -20,14 +20,14 @@ const NS='http://schemas.openxmlformats.org/spreadsheetml/2006/main',REL='http:/
 const header='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const font=(color,bold=false,size=10)=>'<font>'+ (bold?'<b/>':'')+'<sz val="'+size+'"/><color rgb="FF'+color+'"/><name val="Helvetica Neue"/><family val="2"/></font>';
 const solid=c=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c+'"/><bgColor indexed="64"/></patternFill></fill>';
-function styles(){
+function styles(centerTaskReport=false){
   const fonts=[font('213B39'),font('174B45',true,14),font('FFFFFF',true),font('174B45',true),font('923B32',true),font('80591A',true),font('526966'),font('FFFFFF',true,14),font('12695C',true)];
   const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>',...['174B45','E4F3EF','FBE9E6','FFF1D7','F2F7F6','E9EAF9','D5EDEC'].map(solid)];
-  const style=(f=0,fill=0,num=0,align='left',wrap=false,border=0)=>'<xf numFmtId="'+num+'" fontId="'+f+'" fillId="'+fill+'" borderId="'+border+'" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1" applyBorder="1"><alignment horizontal="'+align+'" vertical="center"'+(wrap?' wrapText="1"':'')+'/></xf>';
+  const style=(f=0,fill=0,num=0,align='left',wrap=false,border=0)=>'<xf numFmtId="'+num+'" fontId="'+f+'" fillId="'+fill+'" borderId="'+border+'" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1" applyAlignment="1" applyBorder="1"><alignment horizontal="'+(centerTaskReport?'center':align)+'" vertical="center"'+(wrap?' wrapText="1"':'')+'/></xf>';
   const xfs=[
     style(),style(1,0,0,'left',false,1),style(6,0,0,'left',true),style(2,2),style(3,3),style(3,3,164,'right'),style(4,4,164,'right'),style(2,2,0,'center',true),style(0,6,0,'left',true),style(0,0,164,'right'),style(0,6,164,'right'),style(5,5,0,'center'),style(4,4,0,'center'),style(3,3,0,'center'),style(6,6,0,'center'),style(0,0,165,'center'),style(6,0,0,'left',true),style(8,0,0,'left'),style(7,2,164,'right'),style(6,6,0,'right'),style(3,8,0,'left'),style(0,6,165,'center'),style(3,7,164,'right'),style(0,0,0,'left',true),style(3,3,0,'right'),style(3,7,0,'left'),style(4,4,0,'left'),style(2,2,0,'left',true),style(7,2,0,'center'),style(3,3,9,'center'),style(8,0,0,'center',true),style(3,7,0,'center'),style(0,0,0,'center',true)
   ];
-  return header+'<styleSheet xmlns="'+NS+'"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00;[Red](#,##0.00);0.00"/><numFmt numFmtId="165" formatCode="dd-mmm-yyyy"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9FC8C0"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="5">'+[['174B45','E4F3EF'],['526966','F2F7F6'],['80591A','FFF1D7'],['315A93','E9EAF9'],['923B32','FBE9E6']].map(([fg,bg])=>'<dxf><font><b/><color rgb="FF'+fg+'"/></font>'+solid(bg)+'</dxf>').join('')+'</dxfs></styleSheet>';
+  return header+'<styleSheet xmlns="'+NS+'"><numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00;[Red](#,##0.00);0.00"/><numFmt numFmtId="165" formatCode="dd-mmm-yyyy"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF9FC8C0"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+xfs.length+'">'+xfs.join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="5">'+[['174B45','E4F3EF'],['526966','F2F7F6'],['80591A','FFF1D7'],['315A93','E9EAF9'],['923B32','FBE9E6']].map(([fg,bg])=>'<dxf><font><b/><color rgb="FF'+fg+'"/></font>'+'<fill><patternFill patternType="solid"><fgColor rgb="FF'+bg+'"/><bgColor rgb="FF'+bg+'"/></patternFill></fill>'+'</dxf>').join('')+'</dxfs></styleSheet>';
 }
 const cell=(v,s=0,f)=>({v,s,f});
 function sheet(name,widths){return {name,widths,rows:new Map(),merges:[],links:[],freeze:0,filter:null};}
@@ -109,9 +109,9 @@ export function createSmartWorkbook(input){
   for(const [name,sections,headers,withSection] of groupsForDetail){const sh=sheet(name,withSection?[2,24,...detailWidths.slice(1)]:detailWidths);title(sh,name,withSection?9:8,'Report period: '+month+' | All dates and original currencies in this detail tab');table(sh,records.filter(r=>sections.includes(r[0])),headers,!!withSection);tabs.push(sh);}
   return packageWorkbook(tabs);
 }
-function packageWorkbook(tabs){
+function packageWorkbook(tabs,centerTaskReport=false){
   const types=header+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+tabs.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>';
-  const files={'[Content_Types].xml':types,'_rels/.rels':header+'<Relationships xmlns="'+PKG+'"><Relationship Id="rId1" Type="'+REL+'/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':header+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><bookViews><workbookView activeTab="0"/></bookViews><sheets>'+tabs.map((t,i)=>'<sheet name="'+xml(t.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><calcPr calcMode="autoNoTable" iterate="1" iterateCount="100" iterateDelta="0.001"/></workbook>','xl/_rels/workbook.xml.rels':header+'<Relationships xmlns="'+PKG+'">'+tabs.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+REL+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(tabs.length+1)+'" Type="'+REL+'/styles" Target="styles.xml"/></Relationships>','xl/styles.xml':styles()};
+  const files={'[Content_Types].xml':types,'_rels/.rels':header+'<Relationships xmlns="'+PKG+'"><Relationship Id="rId1" Type="'+REL+'/officeDocument" Target="xl/workbook.xml"/></Relationships>','xl/workbook.xml':header+'<workbook xmlns="'+NS+'" xmlns:r="'+REL+'"><bookViews><workbookView activeTab="0"/></bookViews><sheets>'+tabs.map((t,i)=>'<sheet name="'+xml(t.name)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><calcPr calcMode="autoNoTable" iterate="1" iterateCount="100" iterateDelta="0.001"/></workbook>','xl/_rels/workbook.xml.rels':header+'<Relationships xmlns="'+PKG+'">'+tabs.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+REL+'/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId'+(tabs.length+1)+'" Type="'+REL+'/styles" Target="styles.xml"/></Relationships>','xl/styles.xml':styles(centerTaskReport)};
   tabs.forEach((t,i)=>files['xl/worksheets/sheet'+(i+1)+'.xml']=xmlSheet(t));
   return zip(files);
 }
@@ -146,28 +146,29 @@ export function createTaskWorkbook(tasks,asOf,exportedAt=new Date().toISOString(
  const range=(sheetName,c,len)=>"'"+sheetName+"'!$"+c+"$6:$"+c+"$"+Math.max(6,len+5);
  const idRange=range('Task register','B',rows.length);
  const link=(sh,r,c,target,len,label,idCell='B'+r)=>{
-   put(sh,r,c,label,30,'IFERROR(HYPERLINK("#\''+target+'\'!B"&(MATCH('+idCell+','+range(target,'B',len)+',0)+5),"'+label+'"),"Not found")');
+   const id=sh.rows.get(r)?.cells.get(2)?.v;
+   const absent=target==='Task details'?'No details':target==='Task activities'?'No activities':'Not found';
+   const found=target==='Task details'?detailIds.has(id):target==='Task activities'?activityIds.has(id):true;
+   put(sh,r,c,found?label:absent,found?30:14,'IFERROR(HYPERLINK("#\''+target+'\'!B"&(MATCH('+idCell+','+range(target,'B',len)+',0)+5),"'+label+'"),"'+absent+'")');
  };
  const dateStyle=(v,r)=>v?(r%2===0?21:15):(r%2===0?8:23);
  const df=(v)=>dateValue(v);
  const detailsRows=rows.flatMap(t=>[
    ['Category',t.category],['Reference',t.reference],['Start date',t.start],['Next action',t.next],
-   ['Details / pending issues',t.details],['Created (UTC)',t.created],['Updated (UTC)',t.updated],
-   ['Due time',t.time],['Completed date',t.completed],['Source task ID',t.id]
+   ['Details / pending issues',t.details],['Due time',t.time],['Completed date',t.completed]
  ].flatMap(([field,value])=>{
-   const val=String(value??'');
+   const val=String(value??'');if(!val.trim())return [];
    // Long notes get continuation lines rather than being clipped at Excel's 409-point height limit.
    const parts=val.match(/[\s\S]{1,900}/g)||[''];
    return parts.map((part,i)=>({t,field:i?field+' (continued)':field,value:part}));
  }));
  const act=[];
  for(const t of rows){
-   // Context anchor ensures that every task has a destination, even before updates.
-   act.push({t,type:'Task summary',date:t.created||'',note:'Task record — see linked details',state:t.status});
    if(t.next)act.push({t,type:'Next action',date:t.follow||t.due||'',note:t.next,state:active(t)?'Open':t.status});
-   (t.history||[]).forEach(h=>act.push({t,type:'History / follow-up',date:h.at,note:h.message,state:'Recorded'}));
+   (t.history||[]).filter(h=>String(h.message??'').trim()&&!['Task created','Task updated'].includes(String(h.message).trim())).forEach(h=>act.push({t,type:'History / follow-up',date:h.at,note:h.message,state:'Recorded'}));
    (t.checklist||[]).forEach((c,i)=>act.push({t,type:'Checklist '+(i+1),date:'',note:c.text,state:c.done?'Completed':'Open'}));
  }
+ const detailIds=new Set(detailsRows.map(a=>a.t.reportId)),activityIds=new Set(act.map(a=>a.t.reportId));
  const rHeaders=['Task ID','Task / description','Project','Responsible','Status','Priority','Due date','Follow-up date','Schedule','Details','Activities'];
  setup(register,'Task register','All tasks • Filter any column • Select Details or Activities to jump to the matching task',rHeaders,rows);
  if(rows.length){
@@ -180,7 +181,7 @@ export function createTaskWorkbook(tasks,asOf,exportedAt=new Date().toISOString(
    link(register,r,11,'Task details',detailsRows.length,'View details');link(register,r,12,'Task activities',act.length,'View activity');
  });
  const dHeaders=['Task ID','Task / description','Field','Value / full note','Register','Activities'];
- setup(details,'Task details','Grouped by Task ID • Filter to review one task • Full notes, references and dates',dHeaders,detailsRows);
+ setup(details,'Task details','Filter by Task ID. Only populated fields, relevant notes and dates are shown.',dHeaders,detailsRows);
  detailsRows.forEach((a,i)=>{
    const r=6+i,t=a.t,d=['Start date','Completed date'].includes(a.field)?df(a.value):a.value;
    putRow(details,r,[t.reportId,t.title,a.field,d,'View task','View activity'],[17,undefined,20,typeof d==='number'?dateStyle(a.value,r):undefined,30,30]);
@@ -188,7 +189,7 @@ export function createTaskWorkbook(tasks,asOf,exportedAt=new Date().toISOString(
    link(details,r,6,'Task register',rows.length,'View task');link(details,r,7,'Task activities',act.length,'View activity');
  });
  const aHeaders=['Task ID','Task / description','Responsible','Activity type','Date / time (UTC if timestamp)','Activity / action / note','Activity status','Register'];
- setup(activities,'Task activities and follow-up log','One row per activity • Filter Task ID or Activity type • Task summary is a navigation anchor, not a history event',aHeaders,act);
+ setup(activities,'Task activities and follow-up log','Filter by Task ID or activity type. Only meaningful follow-ups, actions and changes are shown.',aHeaders,act);
  act.forEach((a,i)=>{
    const r=6+i,t=a.t,d=df(a.date);putRow(activities,r,[t.reportId,t.title,t.owner,a.type,d,a.note,a.state,'View task'],[17,undefined,undefined,undefined,typeof d==='number'?dateStyle(a.date,r):undefined,undefined,a.state==='Completed'?13:a.state==='Open'?11:14,30]);
    put(activities,r,3,t.title,23,'IFERROR(INDEX('+range('Task register','C',rows.length)+',MATCH(B'+r+','+idRange+',0)),"")');
@@ -242,5 +243,5 @@ export function createTaskWorkbook(tasks,asOf,exportedAt=new Date().toISOString(
  }
  workload.freeze=6;
  for(const sh of tabs.slice(1)){nav(sh,4,2,'Dashboard','← Dashboard');height(sh,4,21);}
- return packageWorkbook(tabs);
+ return packageWorkbook(tabs,true);
 }
