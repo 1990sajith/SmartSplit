@@ -475,7 +475,7 @@ export function mountTasks(root,{subscribe,verified,connectCloud,onCounts=()=>{}
  q('[data-act=excel]').onclick=async()=>{
   if(!uid||!storageReady){msg('Task storage is unavailable.',true);return;}
   const account=uid,b=q('[data-act=excel]');b.disabled=true;msg('Preparing Excel report…');
-  try{const {createTaskWorkbook}=await import('./report-export.js?v=85031');if(uid!==account)throw Error('Your account changed. Please try again.');const today=dayKey();download(createTaskWorkbook(rows,today),'SmartSplit_Task_Report_'+today+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');msg('Excel report exported.');}catch(e){msg(e.message||'Could not export report.',true);}finally{b.disabled=false;}
+  try{const {createTaskWorkbook}=await import('./report-export.js?v=85032');if(uid!==account)throw Error('Your account changed. Please try again.');const today=dayKey();download(createTaskWorkbook(rows,today),'SmartSplit_Task_Report_'+today+'.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');msg('Excel report exported.');}catch(e){msg(e.message||'Could not export report.',true);}finally{b.disabled=false;}
  };
  q('[data-act=csv]').onclick=()=>{if(uid&&storageReady)download(taskCSV(rows),'SmartSplit_Tasks_'+dayKey()+'.csv','text/csv;charset=utf-8');};
  q('[data-act=backup]').onclick=()=>{if(uid&&storageReady)download(JSON.stringify({format:'SmartSplitTasks',version:1,tasks:rows},null,2),'SmartSplit_Tasks_Backup_'+dayKey()+'.json','application/json');};
